@@ -3,35 +3,27 @@ import PrestadoresPage from "@/app/prestadores/page";
 import JsonLd from "@/components/JsonLd";
 import { targetSeoCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
-import { providerSearchRoutes } from "@/lib/providerSearchRoutes";
+import {
+  providerSearchRoutes,
+  providerSearchRoutesByKey,
+} from "@/lib/providerSearchRoutes";
 import { absoluteSiteUrl, siteHomeUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
 
+const pageTitle = providerSearchRoutesByKey.prepagos.baseTitle;
+const pageDescription =
+  "Explora el directorio de prepagos en Colombia. Elige una ciudad para ver perfiles aprobados, fotos públicas y opciones de contacto por WhatsApp.";
+
 export const metadata: Metadata = {
-  title: "Prepagos en Rionegro, Medellín y La Ceja",
-  description:
-    "Encuentra prepagos en Rionegro, Medellín, La Ceja, Bello y Zipaquirá. Perfiles aprobados, fotos públicas, zonas disponibles y WhatsApp.",
-  keywords: [
-    "prepagos en Medellín",
-    "prepagos Medellín",
-    "prepagos en La Ceja",
-    "prepagos La Ceja",
-    "prepagos en Rionegro",
-    "prepagos Rionegro",
-    "escorts Medellín",
-    "acompañantes Medellín",
-    "acompanantes Medellín",
-    "damas de compañía Medellín",
-    "damas de compania Medellín",
-  ],
+  title: pageTitle,
+  description: pageDescription,
   alternates: {
     canonical: "/prepagos",
   },
   openGraph: {
-    title: "Prepagos en Rionegro, Medellín y La Ceja | BelaClub",
-    description:
-      "Prepagos en Rionegro, Medellín, La Ceja, Bello y Zipaquirá con perfiles aprobados y contacto directo por WhatsApp.",
+    title: `${pageTitle} | BelaClub`,
+    description: pageDescription,
     url: "/prepagos",
     siteName: "BelaClub",
     images: [
@@ -47,9 +39,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Prepagos en Rionegro, Medellín y La Ceja | BelaClub",
-    description:
-      "Explora prepagos, escorts y acompañantes por ciudad en BelaClub.",
+    title: `${pageTitle} | BelaClub`,
+    description: pageDescription,
     images: ["/og-image.png"],
   },
 };
@@ -74,9 +65,8 @@ export default async function PrepagosPage() {
         data={{
           "@context": "https://schema.org",
           "@type": "CollectionPage",
-          name: "Prepagos en Rionegro, Medellín y La Ceja",
-          description:
-            "Perfiles aprobados en BelaClub por ciudad, con fotos públicas, zonas disponibles y contacto por WhatsApp.",
+          name: pageTitle,
+          description: pageDescription,
           url: pageUrl,
           isPartOf: {
             "@type": "WebSite",
@@ -86,34 +76,15 @@ export default async function PrepagosPage() {
         }}
       />
       <PrestadoresPage
-        pageTitle="Prepagos en Rionegro, Medellín y La Ceja"
+        pageTitle={pageTitle}
         pageEyebrow="Explora por ciudad"
-        pageDescription="Encuentra prepagos verificadas en Rionegro, Medellín, La Ceja, Bello y Zipaquirá. Revisa fotos públicas, filtra por departamento o ciudad y contacta directamente por WhatsApp."
+        pageDescription={pageDescription}
         initialProviders={initialProviders}
-        seoCityLinks={[
-          ...cityLinks,
-          ...targetSeoCities.map((city) => ({
-            href: `/escorts/${city.slug}`,
-            label: `Escorts en ${city.city}`,
-          })),
-        ]}
+        seoCityLinks={cityLinks}
         seoContent={{
           heading: "Prepagos por ciudad en BelaClub",
           paragraphs: [
-            "BelaClub organiza perfiles aprobados por ciudad para facilitar búsquedas como prepagos rionegro, prepagos en rionegro, prepagos Medellín, escorts Medellín, escorts rionegro y putas rionegro.",
-            "Rionegro concentra busquedas del oriente antioqueño en zonas como San Antonio de Pereira, Centro, Llanogrande y el sector del Aeropuerto Jose Maria Cordova.",
-            "Medellín, La Ceja, Bello y Zipaquirá tambien tienen paginas locales para comparar perfiles visibles, ubicacion declarada y categorias relacionadas sin mezclar resultados de todo el pais.",
-            "Cada página de ciudad permite revisar perfiles, fotos públicas, ubicación, zonas disponibles y contacto directo por WhatsApp.",
-          ],
-          zones: [
-            "Rionegro",
-            "San Antonio de Pereira",
-            "Llanogrande",
-            "Centro",
-            "Medellín",
-            "La Ceja",
-            "Bello",
-            "Zipaquirá",
+            "Usa el filtro por departamento o elige una ciudad para consultar sus perfiles y las zonas indicadas en cada ficha.",
           ],
           relatedLinks: relatedCitySearchLinks,
         }}

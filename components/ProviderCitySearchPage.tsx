@@ -191,11 +191,16 @@ const routeIntentFallback: Record<ProviderSearchRouteKey, string> = {
     "La pagina conecta esta busqueda con perfiles visibles y categorias relacionadas como escorts y prepagos.",
 };
 
+const isRionegroPrepagos = (route: ProviderSearchRoute, city: ProviderCitySeo) =>
+  route.key === "prepagos" && city.slug === "rionegro";
+
 const buildCityMetaTitle = (
   route: ProviderSearchRoute,
   city: ProviderCitySeo
 ) => {
   const title = `${route.title} en ${city.city}`;
+
+  if (isRionegroPrepagos(route, city)) return title;
 
   if (isLocalCtrFocusRoute(route.key, city.slug)) {
     return `${route.title} ${city.city} | ${title}`;
@@ -209,6 +214,10 @@ const buildCityMetaDescription = (
   city: ProviderCitySeo,
   place: string
 ) => {
+  if (isRionegroPrepagos(route, city)) {
+    return "Consulta perfiles aprobados de prepagos en Rionegro, Antioquia. Revisa fotos públicas, zonas como San Antonio de Pereira y Llanogrande, y contacta por WhatsApp.";
+  }
+
   if (isLocalCtrFocusRoute(route.key, city.slug)) {
     const focusTerms = getLocalCtrFocusTerms(route.key, city.slug);
     const focusText =
@@ -433,13 +442,13 @@ export default async function ProviderCitySearchPage({
     href: `/${route.segment}/${item.slug}`,
     label: `${route.title} en ${item.city}`,
   }));
-  const cityDescription = isLocalCtrFocusRoute(route.key, city.slug)
-    ? `Perfiles aprobados en ${place}, para busquedas como ${formatList(
-        getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
-      )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
-    : `Perfiles aprobados en ${city.city}${
-        city.department ? `, ${city.department}` : ""
-      }, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`;
+  const cityDescription = isRionegroPrepagos(route, city)
+    ? buildCityMetaDescription(route, city, place)
+    : isLocalCtrFocusRoute(route.key, city.slug)
+      ? `Perfiles aprobados en ${place}, para busquedas como ${formatList(
+          getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
+        )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
+      : `Perfiles aprobados en ${place}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`;
   const searchTerms = buildCitySearchTerms(route, city);
   const cityContentParagraphs = buildCityContentParagraphs({
     route,
