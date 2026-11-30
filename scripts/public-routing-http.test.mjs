@@ -46,6 +46,8 @@ before(async () => {
       const provider = records[slug.split('--')[1]];
       return provider?.visible ? provider : null;
     }
+    export async function getPublicProviderProfileByPhone(_phoneSlug) { return null; }
+    export function getProviderPhonePath(_provider) { return ''; }
   `);
   await writeFile(path.join(directory, "next.config.mjs"), `
     export default {

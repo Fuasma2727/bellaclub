@@ -76,9 +76,10 @@ const footerSeoLinks: CitySeoLink[] = [
   { href: "/prepagos/medellin", label: "Prepagos en Medellin" },
   { href: "/escorts/la-ceja", label: "Escorts en La Ceja" },
   { href: "/prepagos/la-ceja", label: "Prepagos en La Ceja" },
-  { href: "/acompanantes/bello", label: "Acompañantes en Bello" },
+  { href: "/escorts/bello", label: "Escorts en Bello" },
   { href: "/prepagos/bello", label: "Prepagos en Bello" },
-  { href: "/acompanantes/zipaquira", label: "Acompañantes en Zipaquirá" },
+  { href: "/escorts/zipaquira", label: "Escorts en Zipaquirá" },
+  { href: "/escorts/bogota", label: "Escorts en Bogotá" },
 ];
 
 const readApiJson = async <T extends { error?: string }>(

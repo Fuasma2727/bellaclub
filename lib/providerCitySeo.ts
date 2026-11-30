@@ -205,6 +205,16 @@ export const targetSeoCities: ProviderCitySeo[] = [
     seoIntro:
       "Zipaquira tiene busquedas locales que necesitan una pagina separada de Bogota. BelaClub conecta esas busquedas con perfiles aprobados, categorias relacionadas y enlaces hacia ciudades cercanas.",
   },
+  {
+    city: "Bogotá",
+    department: "Bogotá D.C.",
+    slug: "bogota",
+    count: 0,
+    seoIntro:
+      "Este listado reúne los perfiles que indican Bogotá como su ciudad. Usa el filtro de zona para ver los sectores que aparecen en los perfiles activos.",
+    mobilityContext:
+      "Revisa la zona de cada perfil si buscas dentro de Bogotá. Para municipios de la Sabana, como Zipaquirá, abre su listado por separado.",
+  },
 ];
 
 const globalForProviderCityCache = globalThis as typeof globalThis & {

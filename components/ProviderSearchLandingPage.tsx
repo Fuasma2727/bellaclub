@@ -4,9 +4,10 @@ import JsonLd from "@/components/JsonLd";
 import { targetSeoCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
 import {
+  getCanonicalProviderSearchRoute,
+  getCanonicalProviderSearchRoutes,
   getRelatedProviderSearchText,
   getProviderSearchKeywords,
-  providerSearchRoutes,
   providerSearchRoutesByKey,
   type ProviderSearchRouteKey,
 } from "@/lib/providerSearchRoutes";
@@ -175,6 +176,7 @@ export async function generateProviderSearchLandingMetadata(
   routeKey: ProviderSearchRouteKey
 ): Promise<Metadata> {
   const route = providerSearchRoutesByKey[routeKey];
+  const canonicalRoute = getCanonicalProviderSearchRoute(routeKey);
   const content = landingContentByRoute[routeKey] || defaultLandingContent;
   const title = content.metaTitle || route.baseTitle;
   const description =
@@ -195,7 +197,7 @@ export async function generateProviderSearchLandingMetadata(
       "putas rionegro",
     ]),
     alternates: {
-      canonical: `/${route.segment}`,
+      canonical: `/${canonicalRoute.segment}`,
     },
     openGraph: {
       title: `${title} | BelaClub`,
@@ -233,12 +235,15 @@ export default async function ProviderSearchLandingPage({
   const relatedSearchText = getRelatedProviderSearchText(routeKey);
   const initialProviders = await getPublicProviderCards({ limit: 60 });
   const pageUrl = `${siteUrl}/${route.segment}`;
-  const cityLinks = targetSeoCities.map((city) => ({
-    href: `/${route.segment}/${city.slug}`,
-    label: `${route.title} en ${city.city}`,
-  }));
+  const cityLinks = targetSeoCities.map((city) => {
+    const cityRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
+    return {
+      href: `/${cityRoute.segment}/${city.slug}`,
+      label: `${cityRoute.title} en ${city.city}`,
+    };
+  });
   const relatedCitySearchLinks = targetSeoCities.flatMap((city) =>
-    providerSearchRoutes.map((item) => ({
+    getCanonicalProviderSearchRoutes(city.slug).map((item) => ({
       href: `/${item.segment}/${city.slug}`,
       label: `${item.title} en ${city.city}`,
     }))

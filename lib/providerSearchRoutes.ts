@@ -97,6 +97,24 @@ export const providerSearchRoutesByKey = Object.fromEntries(
   providerSearchRoutes.map((route) => [route.key, route])
 ) as Record<ProviderSearchRouteKey, ProviderSearchRoute>;
 
+export function getCanonicalProviderSearchRoute(
+  routeKey: ProviderSearchRouteKey,
+  citySlug?: string
+) {
+  // These landing pages have established search traffic of their own.
+  if (routeKey === "prepagos" || (routeKey === "putas" && citySlug === "rionegro")) {
+    return providerSearchRoutesByKey[routeKey];
+  }
+
+  return providerSearchRoutesByKey.escorts;
+}
+
+export function getCanonicalProviderSearchRoutes(citySlug?: string) {
+  return providerSearchRoutes.filter(
+    (route) => getCanonicalProviderSearchRoute(route.key, citySlug) === route
+  );
+}
+
 export const formatProviderSearchRouteList = (items: string[]) => {
   if (items.length <= 1) return items[0] || "";
 

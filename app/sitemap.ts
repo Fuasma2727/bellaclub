@@ -6,24 +6,21 @@ import {
   targetSeoCities,
 } from "@/lib/providerCitySeo";
 import {
-  getProviderPhonePath,
   getProviderProfilePath,
   getPublicProviderCards,
 } from "@/lib/publicProviders";
-import { providerSearchRoutes } from "@/lib/providerSearchRoutes";
+import { getCanonicalProviderSearchRoutes } from "@/lib/providerSearchRoutes";
 import { siteUrl } from "@/lib/siteUrl";
 import { latestProviderModification } from "@/lib/sitemapDates";
 
 export const dynamic = "force-dynamic";
-
-const rionegroFocusRouteKeys = new Set(["escorts", "prepagos", "putas"]);
 
 const getSearchCityRoutePriority = (
   routeKey: string,
   city: { slug: string }
 ) => {
   if (city.slug === "rionegro") {
-    return rionegroFocusRouteKeys.has(routeKey) ? 1 : 0.96;
+    return 1;
   }
 
   const cityPriority = getProviderCityPriority(city.slug);
@@ -41,14 +38,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const providers = await getPublicProviderCards({ requireAvailable: true });
   const directoryModified = latestProviderModification(providers);
   const targetCitySlugs = new Set(targetSeoCities.map((city) => city.slug));
-  const cityModifications = new Map(
-    cities.map(({ slug }) => [
-      slug,
-      latestProviderModification(
-        providers.filter((provider) => citySlug(provider.city || "") === slug)
-      ),
-    ])
-  );
+  const providersByCity = new Map<string, typeof providers>();
+
+  for (const provider of providers) {
+    const slug = citySlug(provider.city || "");
+    const cityProviders = providersByCity.get(slug) ?? [];
+    cityProviders.push(provider);
+    providersByCity.set(slug, cityProviders);
+  }
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
@@ -56,7 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    ...providerSearchRoutes.map((route) => ({
+    ...getCanonicalProviderSearchRoutes().map((route) => ({
       url: `${baseUrl}/${route.segment}`,
       lastModified: directoryModified,
       changeFrequency: "daily" as const,
@@ -89,15 +86,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  const searchCityRoutes: MetadataRoute.Sitemap = providerSearchRoutes.flatMap(
-    (route) =>
-      cities.map((city) => ({
-        url: `${baseUrl}/${route.segment}/${city.slug}`,
-        lastModified: cityModifications.get(city.slug),
-        changeFrequency: "daily" as const,
-        priority: getSearchCityRoutePriority(route.key, city),
-      }))
-  );
+  const searchCityRoutes: MetadataRoute.Sitemap = cities.flatMap((city) => {
+    const cityProviders = providersByCity.get(city.slug);
+    if (!cityProviders) return [];
+
+    const lastModified = latestProviderModification(cityProviders);
+    return getCanonicalProviderSearchRoutes(city.slug).map((route) => ({
+      url: `${baseUrl}/${route.segment}/${city.slug}`,
+      lastModified,
+      changeFrequency: "daily" as const,
+      priority: getSearchCityRoutePriority(route.key, city),
+    }));
+  });
   const profileRoutes: MetadataRoute.Sitemap = providers.map((provider) => ({
     url: `${baseUrl}${getProviderProfilePath(provider)}`,
     lastModified: latestProviderModification([provider]),
@@ -109,33 +109,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           ? 0.84
           : 0.72,
   }));
-  const phoneRouteByPath = new Map<string, MetadataRoute.Sitemap[number]>();
-
-  providers.forEach((provider) => {
-    const phonePath = getProviderPhonePath(provider);
-
-    if (!phonePath || phoneRouteByPath.has(phonePath)) return;
-
-    phoneRouteByPath.set(phonePath, {
-      url: `${baseUrl}${phonePath}`,
-      lastModified: latestProviderModification([provider]),
-      changeFrequency: "weekly",
-      priority:
-        citySlug(provider.city || "") === "rionegro"
-          ? 0.86
-          : targetCitySlugs.has(citySlug(provider.city || ""))
-            ? 0.8
-            : 0.68,
-    });
-  });
-  const phoneRoutes: MetadataRoute.Sitemap = Array.from(
-    phoneRouteByPath.values()
-  );
-
-  return [
-    ...staticRoutes,
-    ...searchCityRoutes,
-    ...profileRoutes,
-    ...phoneRoutes,
-  ];
+  return [...staticRoutes, ...searchCityRoutes, ...profileRoutes];
 }

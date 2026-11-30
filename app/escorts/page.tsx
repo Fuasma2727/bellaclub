@@ -4,7 +4,7 @@ import PrestadoresPage from "@/app/prestadores/page";
 import JsonLd from "@/components/JsonLd";
 import { targetSeoCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
-import { providerSearchRoutes } from "@/lib/providerSearchRoutes";
+import { getCanonicalProviderSearchRoutes } from "@/lib/providerSearchRoutes";
 import { absoluteSiteUrl, siteHomeUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +51,7 @@ export default async function EscortsPage() {
     label: `Escorts en ${city.city}`,
   }));
   const relatedCitySearchLinks = targetSeoCities.flatMap((city) =>
-    providerSearchRoutes.map((route) => ({
+    getCanonicalProviderSearchRoutes(city.slug).map((route) => ({
       href: `/${route.segment}/${city.slug}`,
       label: `${route.title} en ${city.city}`,
     }))

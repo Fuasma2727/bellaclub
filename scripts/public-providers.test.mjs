@@ -79,7 +79,6 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
       writeFile: async (_file, contents) => { writes.push(JSON.parse(contents)); },
     },
     "@/lib/firebaseAdmin": { adminDb: firestore },
-    "@/lib/providerPhoneSeo": { getPhoneSeoValues: () => ({ canonicalDigits: "" }) },
     "@/lib/providerPromotion": {
       getAdminQualityRank: () => 0,
       getPublicVerificationBadge: () => null,
@@ -289,4 +288,24 @@ test("sitemap uses recorded modification dates and omits unknown dates", async (
   assert.equal(modificationDate("/terminos"), undefined);
   app.advance(1000);
   assert.deepEqual(await app.sitemap(), entries);
+});
+
+test("sitemap lists populated directories and complete profiles at their canonical URLs", async () => {
+  const app = setup({ diskCache: {
+    updatedAt: new Date().toISOString(),
+    providers: [
+      { id: "bogota", name: "Perfil Bogotá", city: "Bogotá", whatsapp: "3005550100", media: [] },
+      { id: "rionegro", name: "Perfil Rionegro", city: "Rionegro", media: [] },
+    ],
+  } });
+  const paths = new Set((await app.sitemap()).map(({ url }) => new URL(url).pathname));
+
+  for (const pathname of ["/escorts/bogota", "/prepagos/bogota", "/putas/rionegro"]) {
+    assert.ok(paths.has(pathname), pathname);
+  }
+  assert.ok([...paths].some((pathname) => pathname.endsWith("--bogota")));
+
+  for (const pathname of ["/masajistas", "/chicas/bogota", "/putas/bogota", "/escorts/bello", "/telefono/3005550100"]) {
+    assert.equal(paths.has(pathname), false, pathname);
+  }
 });

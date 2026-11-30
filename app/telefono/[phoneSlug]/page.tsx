@@ -72,7 +72,7 @@ export async function generateMetadata({
       provider.city ? `${phoneSeo.canonicalDigits} ${provider.city}` : "",
     ].filter(Boolean),
     alternates: {
-      canonical: phonePath || provider.profilePath,
+      canonical: provider.profilePath,
     },
     openGraph: {
       title: `${title} | BelaClub`,

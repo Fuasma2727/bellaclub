@@ -14,15 +14,14 @@ import {
   getPublicProviderCards,
 } from "@/lib/publicProviders";
 import {
+  getCanonicalProviderSearchRoute,
+  getCanonicalProviderSearchRoutes,
   getRelatedProviderSearchText,
-  getProviderSearchKeywords,
   type ProviderSearchRoute,
-  providerSearchRoutes,
   providerSearchRoutesByKey,
   type ProviderSearchRouteKey,
 } from "@/lib/providerSearchRoutes";
-
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://belaclub.co";
+import { siteUrl } from "@/lib/siteUrl";
 
 export const PROVIDER_SEARCH_REVALIDATE_SECONDS = 300;
 
@@ -228,34 +227,8 @@ const buildCityMetaDescription = (
     return `Encuentra ${route.pluralNoun} en ${place}: perfiles aprobados, fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.${focusText}`;
   }
 
-  const relatedSearchText = getRelatedProviderSearchText(route.key);
-
-  return `Encuentra perfiles de ${route.pluralNoun} en ${place}. Revisa fotos públicas, zonas disponibles y contacto por WhatsApp en BelaClub. También puedes explorar ${relatedSearchText} en ${city.city}.`;
+  return `Consulta perfiles de ${route.pluralNoun} en ${place}. Filtra por zona y revisa fotos públicas y datos de contacto en BelaClub.`;
 };
-
-const buildCitySearchTerms = (
-  route: ProviderSearchRoute,
-  city: ProviderCitySeo
-) =>
-  uniqueTexts([
-    `${route.title} en ${city.city}`,
-    `${route.title} ${city.city}`,
-    `${route.pluralNoun} en ${city.city}`,
-    `${route.pluralNoun} ${city.city}`,
-    ...getLocalCtrFocusTerms(route.key, city.slug),
-    ...(city.searchFocus || []),
-    `escorts en ${city.city}`,
-    `escorts ${city.city}`,
-    `prepagos en ${city.city}`,
-    `prepagos ${city.city}`,
-    `putas en ${city.city}`,
-    `putas ${city.city}`,
-    `acompanantes en ${city.city}`,
-    `damas de compania en ${city.city}`,
-    `chicas en ${city.city}`,
-    `masajistas en ${city.city}`,
-    `universitarias en ${city.city}`,
-  ]);
 
 const buildCityFaqs = (
   route: ProviderSearchRoute,
@@ -361,18 +334,13 @@ export async function generateProviderCityMetadata(
     : city.city;
   const title = `${route.title} en ${city.city}`;
   const description = buildCityMetaDescription(route, city, place);
-  const keywords = uniqueTexts([
-    ...getProviderSearchKeywords(route, city.city),
-    ...getLocalCtrFocusTerms(route.key, city.slug),
-    ...(city.searchFocus || []),
-  ]);
+  const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
 
   return {
     title: buildCityMetaTitle(route, city),
     description,
-    keywords,
     alternates: {
-      canonical: `/${route.segment}/${city.slug}`,
+      canonical: `/${canonicalRoute.segment}/${city.slug}`,
     },
     openGraph: {
       title: `${title} | BelaClub`,
@@ -416,10 +384,6 @@ export default async function ProviderCitySearchPage({
     ? `${city.city}, ${city.department}`
     : city.city;
   const pageUrl = `${siteUrl}/${route.segment}/${city.slug}`;
-  const keywords = uniqueTexts([
-    ...getProviderSearchKeywords(route, city.city),
-    ...(city.searchFocus || []),
-  ]);
   const cityProviders = await getPublicProviderCards({ citySlug: city.slug });
   const relatedSearchText = getRelatedProviderSearchText(route.key);
   const faqs = buildCityFaqs(
@@ -432,16 +396,19 @@ export default async function ProviderCitySearchPage({
   const relatedRoutes = targetSeoCities
     .filter((item) => item.slug !== city.slug)
     .slice(0, 6);
-  const sameCityLinks = providerSearchRoutes
+  const sameCityLinks = getCanonicalProviderSearchRoutes(city.slug)
     .filter((item) => item.key !== route.key)
     .map((item) => ({
       href: `/${item.segment}/${city.slug}`,
       label: `${item.title} en ${city.city}`,
     }));
-  const relatedCityLinks = relatedRoutes.map((item) => ({
-    href: `/${route.segment}/${item.slug}`,
-    label: `${route.title} en ${item.city}`,
-  }));
+  const relatedCityLinks = relatedRoutes.map((item) => {
+    const cityRoute = getCanonicalProviderSearchRoute(route.key, item.slug);
+    return {
+      href: `/${cityRoute.segment}/${item.slug}`,
+      label: `${cityRoute.title} en ${item.city}`,
+    };
+  });
   const cityDescription = isRionegroPrepagos(route, city)
     ? buildCityMetaDescription(route, city, place)
     : isLocalCtrFocusRoute(route.key, city.slug)
@@ -449,7 +416,6 @@ export default async function ProviderCitySearchPage({
           getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
         )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
       : `Perfiles aprobados en ${place}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`;
-  const searchTerms = buildCitySearchTerms(route, city);
   const cityContentParagraphs = buildCityContentParagraphs({
     route,
     city,
@@ -469,11 +435,6 @@ export default async function ProviderCitySearchPage({
               city.department ? `, ${city.department}` : ""
             }, fotos públicas, zonas disponibles y contacto por WhatsApp dentro de BelaClub. Búsquedas relacionadas: ${relatedSearchText}.`,
             url: pageUrl,
-            keywords: keywords.join(", "),
-            about: keywords.map((keyword) => ({
-              "@type": "Thing",
-              name: keyword,
-            })),
             isPartOf: {
               "@type": "WebSite",
               name: "BelaClub",
@@ -547,25 +508,6 @@ export default async function ProviderCitySearchPage({
           },
           {
             "@context": "https://schema.org",
-            "@type": "ItemList",
-            name: `Búsquedas relacionadas con ${route.pluralNoun} en ${city.city}`,
-            itemListElement: [
-              ...keywords.slice(0, 5).map((keyword, index) => ({
-                "@type": "ListItem",
-                position: index + 1,
-                name: keyword,
-                url: pageUrl,
-              })),
-              ...relatedRoutes.map((item, index) => ({
-                "@type": "ListItem",
-                position: index + 6,
-                name: `${route.title} en ${item.city}`,
-                url: `${siteUrl}/${route.segment}/${item.slug}`,
-              })),
-            ],
-          },
-          {
-            "@context": "https://schema.org",
             "@type": "FAQPage",
             mainEntity: faqs.map((faq) => ({
               "@type": "Question",
@@ -585,12 +527,11 @@ export default async function ProviderCitySearchPage({
         pageTitle={title}
         pageEyebrow={`${route.label} por ciudad`}
         pageDescription={cityDescription}
-        seoCityLinks={sameCityLinks.slice(0, 6)}
+        seoCityLinks={sameCityLinks}
         initialProviders={cityProviders}
         seoContent={{
           heading: `${route.title} en ${city.city}: perfiles, zonas y contexto local`,
           paragraphs: cityContentParagraphs,
-          searchTerms,
           faqs,
           zones: city.zones,
           relatedLinks: [...sameCityLinks, ...relatedCityLinks],
