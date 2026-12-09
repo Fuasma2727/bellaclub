@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 
 export default async function Home() {
   const [initialProviders, advisors] = await Promise.all([
-    getPublicProviderCards({ limit: 60 }),
+    getPublicProviderCards(),
     getPublicSupportAdvisors(),
   ]);
   const cityLinks = targetSeoCities.flatMap((city) =>

@@ -168,3 +168,7 @@ https://tu-dominio.com/api/wompi/payouts-webhook
   rastreo de rutas privadas/API.
 - Las mensualidades de prestadores se procesan con un cron del servidor que llama
   `/api/provider-subscriptions/process` usando `Authorization: Bearer CRON_SECRET`.
+- La conciliación de Wompi usa la llave privada para revisar los últimos siete
+  días de transacciones y aplicar pagos aprobados aunque falte el aviso de
+  Wompi o el usuario cierre el checkout. El cron de producción ejecuta
+  `node scripts/reconcile-wompi.mjs` cada cinco minutos desde el directorio de la aplicación.

@@ -122,7 +122,10 @@ const shouldNotifyFailedPayment = (value: unknown) => {
 
 export async function processProviderSubscription(
   providerId: string,
-  options: { planId?: ProviderSubscriptionPlanId | string | null } = {}
+  options: {
+    planId?: ProviderSubscriptionPlanId | string | null;
+    rechargeRef?: FirebaseFirestore.DocumentReference;
+  } = {}
 ): Promise<ProcessResult> {
   const userRef = adminDb.collection("users").doc(providerId);
   const paymentRef = adminDb.collection("providerSubscriptions").doc();
@@ -131,7 +134,16 @@ export async function processProviderSubscription(
   const now = new Date();
 
   return await adminDb.runTransaction(async (tx) => {
+    const rechargeRef = options.rechargeRef;
+    if (rechargeRef) {
+      const rechargeSnap = await tx.get(rechargeRef);
+      if (rechargeSnap.get("subscriptionPending") !== true) return "not_due";
+    }
+
     const userSnap = await tx.get(userRef);
+    if (rechargeRef) {
+      tx.update(rechargeRef, { subscriptionPending: adminFieldValue.delete() });
+    }
 
     if (!userSnap.exists) return "not_provider";
 
@@ -139,6 +151,7 @@ export async function processProviderSubscription(
 
     if (user.role !== "prestador") return "not_provider";
     if (user.verificationStatus !== "approved") return "not_approved";
+    if (user.blocked && user.blockedReason !== "subscription_unpaid") return "not_due";
 
     const nextChargeAt = toDate(user.subscriptionNextChargeAt);
     const isDue = !nextChargeAt || nextChargeAt.getTime() <= now.getTime();

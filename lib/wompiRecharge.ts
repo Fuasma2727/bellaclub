@@ -1,6 +1,7 @@
 import { adminDb, adminFieldValue } from "@/lib/firebaseAdmin";
 import { setLedgerEntry } from "@/lib/ledger";
 import { processProviderSubscription } from "@/lib/providerSubscription";
+import { invalidatePublicProviderCache } from "@/lib/publicProviders";
 
 type WompiTransactionStatus =
   | "APPROVED"
@@ -22,33 +23,28 @@ export async function creditApprovedRecharge(transaction: WompiTransaction) {
     return { credited: false, reason: "not_approved" };
   }
 
-  const rechargeRef = adminDb.collection("recharges").doc(transaction.reference);
-  const rechargeSnap = await rechargeRef.get();
-
-  if (!rechargeSnap.exists) {
-    return { credited: false, reason: "recharge_not_found" };
-  }
-
-  const recharge = rechargeSnap.data();
-
-  if (!recharge?.userId) {
-    return { credited: false, reason: "missing_user" };
-  }
-
-  if (Number(recharge.amountInCents) !== Number(transaction.amount_in_cents)) {
-    return { credited: false, reason: "amount_mismatch" };
-  }
-
   if (transaction.currency !== "COP") {
     return { credited: false, reason: "currency_mismatch" };
   }
 
-  await adminDb.runTransaction(async (tx) => {
-    const currentRecharge = await tx.get(rechargeRef);
-    const rechargeData = currentRecharge.data();
+  const rechargeRef = adminDb.collection("recharges").doc(transaction.reference);
+  const registration = await adminDb.runTransaction(async (tx) => {
+    const recharge = (await tx.get(rechargeRef)).data();
+    if (!recharge) return { credited: false, reason: "recharge_not_found" } as const;
+    if (!recharge.userId) return { credited: false, reason: "missing_user" } as const;
+    if (Number(recharge.amountInCents) !== transaction.amount_in_cents) {
+      return { credited: false, reason: "amount_mismatch" } as const;
+    }
 
-    if (rechargeData?.status === "APPROVED") {
-      return;
+    if (recharge.status === "APPROVED") {
+      if (recharge.wompiTransactionId && recharge.wompiTransactionId !== transaction.id) {
+        return { credited: false, reason: "transaction_mismatch" } as const;
+      }
+      return {
+        credited: true,
+        recharge,
+        processSubscription: recharge.subscriptionPending === true,
+      } as const;
     }
 
     tx.update(adminDb.collection("users").doc(recharge.userId), {
@@ -58,6 +54,7 @@ export async function creditApprovedRecharge(transaction: WompiTransaction) {
     tx.update(rechargeRef, {
       status: "APPROVED",
       wompiTransactionId: transaction.id,
+      subscriptionPending: true,
       approvedAt: adminFieldValue.serverTimestamp(),
       updatedAt: adminFieldValue.serverTimestamp(),
     });
@@ -75,14 +72,22 @@ export async function creditApprovedRecharge(transaction: WompiTransaction) {
         wompiTransactionId: transaction.id,
       },
     });
+
+    return { credited: true, recharge, processSubscription: true } as const;
   });
 
-  await processProviderSubscription(recharge.userId, {
-    planId:
-      typeof recharge.providerSubscriptionPlanId === "string"
+  if (!registration.credited) return registration;
+
+  if (registration.processSubscription) {
+    const { recharge } = registration;
+    const subscriptionResult = await processProviderSubscription(recharge.userId, {
+      planId: typeof recharge.providerSubscriptionPlanId === "string"
         ? recharge.providerSubscriptionPlanId
         : null,
-  });
+      rechargeRef,
+    });
+    if (subscriptionResult === "paid") invalidatePublicProviderCache();
+  }
 
   return { credited: true };
 }
