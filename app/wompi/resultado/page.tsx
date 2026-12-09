@@ -22,7 +22,7 @@ function WompiResultContent() {
   const copy = useMemo(() => {
     if (state === "approved") {
       return {
-        title: "Saldo agregado",
+        title: "Pago aplicado",
         tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-100",
       };
     }
@@ -56,7 +56,8 @@ function WompiResultContent() {
       }
 
       try {
-        const res = await fetch(`/api/wompi/confirm?id=${transactionId}`);
+        const params = new URLSearchParams({ id: transactionId });
+        const res = await fetch(`/api/wompi/confirm?${params}`);
         const data = (await res.json()) as ConfirmResponse;
 
         if (!res.ok) {
@@ -64,11 +65,11 @@ function WompiResultContent() {
         }
 
         if (data.status === "APPROVED") {
-          setState("approved");
+          setState(data.credited ? "approved" : "pending");
           setMessage(
             data.credited
-              ? "Tu saldo ya fue actualizado."
-              : "Tu pago ya habia sido aplicado anteriormente."
+              ? "Tu pago ya fue aplicado en BelaClub."
+              : "Wompi aprobó el pago. Si aún no se refleja en BelaClub, contacta a soporte con el ID de la transacción."
           );
           return;
         }

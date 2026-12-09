@@ -3,11 +3,17 @@ import { creditApprovedRecharge } from "@/lib/wompiRecharge";
 
 export const runtime = "nodejs";
 
-const PUBLIC_KEY = process.env.WOMPI_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.WOMPI_PRIVATE_KEY?.trim();
 
 export async function GET(request: Request) {
   try {
-    if (!PUBLIC_KEY) {
+    const baseUrl = PRIVATE_KEY?.startsWith("prv_prod_")
+      ? "https://production.wompi.co/v1"
+      : PRIVATE_KEY?.startsWith("prv_test_")
+        ? "https://sandbox.wompi.co/v1"
+        : null;
+
+    if (!baseUrl) {
       return NextResponse.json(
         { error: "Wompi no esta configurado" },
         { status: 500 }
@@ -17,7 +23,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
 
-    if (!id) {
+    if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
       return NextResponse.json(
         { error: "Transaccion requerida" },
         { status: 400 }
@@ -25,16 +31,15 @@ export async function GET(request: Request) {
     }
 
     const response = await fetch(
-      `https://production.wompi.co/v1/transactions/${id}`,
+      `${baseUrl}/transactions/${id}`,
       {
         headers: {
-          Authorization: `Bearer ${PUBLIC_KEY}`,
+          Authorization: `Bearer ${PRIVATE_KEY}`,
         },
         cache: "no-store",
+        signal: AbortSignal.timeout(10000),
       }
     );
-    const payload = await response.json();
-
     if (!response.ok) {
       return NextResponse.json(
         { error: "No pudimos consultar la transaccion" },
@@ -42,7 +47,23 @@ export async function GET(request: Request) {
       );
     }
 
-    const transaction = payload.data;
+    const { data: transaction } = await response.json();
+    if (
+      transaction?.id !== id ||
+      typeof transaction.reference !== "string" ||
+      !transaction.reference ||
+      transaction.reference.includes("/") ||
+      typeof transaction.status !== "string" ||
+      !Number.isSafeInteger(transaction.amount_in_cents) ||
+      transaction.amount_in_cents <= 0 ||
+      typeof transaction.currency !== "string"
+    ) {
+      return NextResponse.json(
+        { error: "Wompi devolvió una transacción inválida" },
+        { status: 502 }
+      );
+    }
+
     const creditResult = await creditApprovedRecharge(transaction);
 
     return NextResponse.json({
