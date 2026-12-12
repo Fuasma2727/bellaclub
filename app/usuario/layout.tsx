@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Perfil de usuario",
+  title: "Perfil de catador",
   robots: {
     index: false,
     follow: false,
