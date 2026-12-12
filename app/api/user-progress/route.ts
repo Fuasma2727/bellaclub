@@ -5,22 +5,9 @@ import {
   requireAuthenticatedUser,
   requireUserDocument,
 } from "@/lib/serverAuth";
-import { getPublicProviderProfileById } from "@/lib/publicProviders";
+import { readPurchasedContent } from "@/lib/privateMediaAccess";
 
 const PREMIUM_BALANCE_REQUIREMENT = 500000;
-
-type PurchasedContentItem = {
-  sellerId?: string;
-  mediaId?: string;
-  purchasedAt?: string;
-};
-
-type PurchaseCandidate = {
-  sellerId: string;
-  mediaId: string;
-  purchasedAtMs: number;
-  order: number;
-};
 
 const countLimited = async (
   collectionName: string,
@@ -39,100 +26,19 @@ const countLimited = async (
   };
 };
 
-const toMillis = (value: unknown) => {
-  if (!value) return 0;
-  if (typeof value === "string") {
-    const millis = new Date(value).getTime();
-    return Number.isFinite(millis) ? millis : 0;
-  }
-  if (value instanceof Date) return value.getTime();
-
-  const maybeTimestamp = value as { toDate?: () => Date };
-  return maybeTimestamp.toDate?.().getTime() || 0;
-};
-
-const getContentPurchaseStats = async (buyerId: string) => {
-  const snapshot = await adminDb
-    .collection("contentPurchases")
-    .where("buyerId", "==", buyerId)
-    .limit(50)
-    .get();
-
-  return {
-    count: snapshot.size,
-    hasAny: !snapshot.empty,
-    purchases: snapshot.docs.flatMap((doc, index) => {
-      const data = doc.data();
-      const sellerId = String(data.sellerId || "");
-      const mediaId = String(data.mediaId || "");
-
-      if (!sellerId || !mediaId) return [];
-
-      return [
-        {
-          sellerId,
-          mediaId,
-          purchasedAtMs: toMillis(data.createdAt),
-          order: index,
-        },
-      ];
-    }),
-  };
-};
-
-const getLatestUnlockedProvider = async (purchase?: PurchaseCandidate) => {
-  if (!purchase) return null;
-
-  const provider = await getPublicProviderProfileById(purchase.sellerId);
-
-  if (!provider) return null;
-
-  return {
-    id: provider.id,
-    name: provider.name || "",
-    profilePath: provider.profilePath || "",
-    mediaId: purchase.mediaId,
-  };
-};
-
 export async function GET(request: Request) {
   try {
     const decoded = await requireAuthenticatedUser(request);
     const { data } = await requireUserDocument(decoded.uid);
 
-    const purchasedContent = Array.isArray(data.purchasedContent)
-      ? (data.purchasedContent as PurchasedContentItem[])
-      : [];
-    const validPurchasedContent = purchasedContent.filter(
-      (item) => item?.sellerId && item?.mediaId
-    );
+    const purchasedContent = readPurchasedContent(data.purchasedContent);
     const [purchaseStats, depositStats] = await Promise.all([
-      getContentPurchaseStats(decoded.uid),
+      countLimited("contentPurchases", "buyerId", decoded.uid),
       countLimited("serviceDeposits", "buyerId", decoded.uid),
     ]);
-    const purchaseCandidates = [
-      ...validPurchasedContent.map((item, index) => ({
-        sellerId: item.sellerId || "",
-        mediaId: item.mediaId || "",
-        purchasedAtMs: toMillis(item.purchasedAt),
-        order: index,
-      })),
-      ...purchaseStats.purchases.map((item, index) => ({
-        ...item,
-        order: validPurchasedContent.length + index,
-      })),
-    ].filter(
-      (item): item is PurchaseCandidate =>
-        Boolean(item.sellerId && item.mediaId)
-    );
-    const latestPurchase = purchaseCandidates.sort(
-      (a, b) => b.purchasedAtMs - a.purchasedAtMs || b.order - a.order
-    )[0];
-    const latestUnlockedProvider =
-      await getLatestUnlockedProvider(latestPurchase);
 
     const unlockedContentCount = Math.max(
-      validPurchasedContent.length,
+      purchasedContent.length,
       purchaseStats.count
     );
     const hasUnlockedContent =
@@ -157,7 +63,6 @@ export async function GET(request: Request) {
       hasServiceDeposit,
       premiumBalanceRequirement: PREMIUM_BALANCE_REQUIREMENT,
       isCatadorPremium: level >= 4,
-      latestUnlockedProvider,
     });
   } catch (error) {
     const authError = authRouteError(error);

@@ -1,30 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
-import { isSupportedVideoUrl } from "@/lib/mediaCompatibility";
-import { verifyPrivateMediaToken } from "@/lib/privateMediaAccess";
+import { findPrivateMedia, readPurchasedContent, verifyPrivateMediaToken } from "@/lib/privateMediaAccess";
 
 export const runtime = "nodejs";
-
-type MediaItem = {
-  id?: string;
-  type?: "photo" | "video";
-  url?: string;
-  private?: boolean;
-  playbackStatus?: "ready" | "failed" | null;
-};
-
-type PurchasedItem = {
-  sellerId?: string;
-  mediaId?: string;
-};
-
-const hasConfirmedPlaybackFailure = (item: MediaItem) => {
-  return (
-    item.type === "video" &&
-    item.playbackStatus === "failed" &&
-    isSupportedVideoUrl(item.url)
-  );
-};
 
 const privateMediaResponseHeaders = [
   "accept-ranges",
@@ -95,9 +73,7 @@ const getPrivateMediaTargetUrl = async (request: Request) => {
 
   const buyerData = buyerSnap.data() || {};
   const sellerData = sellerSnap.data() || {};
-  const purchasedContent = Array.isArray(buyerData.purchasedContent)
-    ? (buyerData.purchasedContent as PurchasedItem[])
-    : [];
+  const purchasedContent = readPurchasedContent(buyerData.purchasedContent);
   const hasPurchased = purchasedContent.some(
     (item) => item.sellerId === sellerId && item.mediaId === mediaId
   );
@@ -109,14 +85,9 @@ const getPrivateMediaTargetUrl = async (request: Request) => {
     );
   }
 
-  const media = Array.isArray(sellerData.media)
-    ? (sellerData.media as MediaItem[])
-    : [];
-  const target = media.find(
-    (item, index) => (item.id || `legacy-${index}`) === mediaId
-  );
+  const target = findPrivateMedia(sellerData.media, mediaId);
 
-  if (!target?.private || !target.url || hasConfirmedPlaybackFailure(target)) {
+  if (!target) {
     return NextResponse.json(
       { error: "Contenido no disponible" },
       { status: 404 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,8 @@ import { IMAGE_UPLOAD_CONTENT_TYPES, inferUploadContentType } from "@/lib/mediaC
 import CatadorProgress, { CatadorActivity, formatBalance, userLevelName, type UserProgress } from "./_components/CatadorProgress";
 import Icon from "./_components/ProfileIcon";
 import styles from "./page.module.css";
+
+const UnlockedContentDialog = dynamic(() => import("./_components/UnlockedContentDialog"), { ssr: false });
 
 type AccountProfile = {
   name: string;
@@ -57,6 +60,7 @@ export default function PerfilUsuario() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [message, setMessage] = useState("");
+  const [contentOpen, setContentOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const photoPreview = draft?.photo?.preview;
@@ -181,6 +185,7 @@ export default function PerfilUsuario() {
   const openRecharge = () => {
     window.dispatchEvent(new CustomEvent("belaclub:open-balance-modal", { detail: { mode: "recharge" } }));
   };
+  const openContent = () => setContentOpen(true);
 
   return (
     <div className={`${styles.dashboard} min-h-screen pt-14 text-white sm:pt-16`}>
@@ -281,9 +286,10 @@ export default function PerfilUsuario() {
             </section>
 
             <div className={styles.workspace}>
-              {progress && <CatadorProgress progress={progress} onRecharge={openRecharge} />}
-              <CatadorActivity progress={progress} />
+              {progress && <CatadorProgress progress={progress} onRecharge={openRecharge} onOpenContent={openContent} />}
+              <CatadorActivity progress={progress} onOpenContent={openContent} />
             </div>
+            {contentOpen && <UnlockedContentDialog key={user.uid} onClose={() => setContentOpen(false)} />}
           </>
         )}
       </main>

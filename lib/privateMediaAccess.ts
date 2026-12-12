@@ -1,4 +1,41 @@
 import crypto from "crypto";
+import { isSupportedVideoUrl } from "@/lib/mediaCompatibility";
+
+type PurchaseRecord = {
+  sellerId: string;
+  mediaId: string;
+  purchasedAt?: unknown;
+};
+
+type PrivateMediaItem = {
+  id?: string;
+  type?: "photo" | "video";
+  url?: string;
+  private?: boolean;
+  description?: string;
+  playbackStatus?: "ready" | "failed" | null;
+};
+
+export const readPurchasedContent = (value: unknown): PurchaseRecord[] => {
+  if (!Array.isArray(value)) return [];
+
+  return value.filter((item): item is PurchaseRecord =>
+    typeof item?.sellerId === "string" && Boolean(item.sellerId) && !item.sellerId.includes("/") &&
+    typeof item?.mediaId === "string" && Boolean(item.mediaId)
+  );
+};
+
+export const findPrivateMedia = (value: unknown, mediaId: string) => {
+  const media = Array.isArray(value) ? (value as (PrivateMediaItem | null)[]) : [];
+  const item = media.find((entry, index) => (entry?.id || `legacy-${index}`) === mediaId);
+
+  if (!item?.private || !item.url) return null;
+  if (item.type === "video" && item.playbackStatus === "failed" && isSupportedVideoUrl(item.url)) {
+    return null;
+  }
+
+  return { ...item, url: item.url };
+};
 
 const TOKEN_TTL_SECONDS = 30 * 60;
 

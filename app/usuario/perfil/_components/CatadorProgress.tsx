@@ -9,7 +9,6 @@ export type UserProgress = {
   unlockedContentCount: number;
   serviceDepositCount: number;
   premiumBalanceRequirement: number;
-  latestUnlockedProvider?: { id: string; name?: string } | null;
 };
 
 const levels = [
@@ -23,15 +22,13 @@ const privateListings = "/escorts?highlightPrivate=1";
 export const userLevelName = (level: number) => levels.find((item) => item.number === level)?.name;
 export const formatBalance = (value: number) => `$${value.toLocaleString("es-CO")}`;
 
-const previouslyUnlockedPath = (progress: UserProgress | null) => {
-  const providerId = progress?.latestUnlockedProvider?.id;
-  return providerId ? `/?providerId=${encodeURIComponent(providerId)}` : null;
-};
-
-export default function CatadorProgress({ progress, onRecharge }: { progress: UserProgress; onRecharge: () => void }) {
+export default function CatadorProgress({ progress, onRecharge, onOpenContent }: {
+  progress: UserProgress;
+  onRecharge: () => void;
+  onOpenContent: () => void;
+}) {
   const { level } = progress;
   const next = levels.find((item) => item.number === level + 1);
-  const lastProfile = previouslyUnlockedPath(progress);
   const premiumTarget = formatBalance(progress.premiumBalanceRequirement);
 
   return (
@@ -83,13 +80,16 @@ export default function CatadorProgress({ progress, onRecharge }: { progress: Us
             <button type="button" className={styles.primaryButton} onClick={onRecharge}>
               Recargar saldo <Icon name="arrow" />
             </button>
+          ) : !next ? (
+            <button type="button" className={styles.primaryButton} onClick={onOpenContent} aria-haspopup="dialog">
+              Ver mi contenido <Icon name="arrow" />
+            </button>
           ) : (
             <Link
-              href={next?.number === 3 ? "/escorts" : next ? privateListings : lastProfile || privateListings}
+              href={next.number === 3 ? "/escorts" : privateListings}
               className={styles.primaryButton}
             >
-              {next?.number === 3 ? "Explorar perfiles"
-                : !next && lastProfile ? "Ver último perfil" : "Explorar contenido privado"}
+              {next.number === 3 ? "Explorar perfiles" : "Explorar contenido privado"}
               <Icon name="arrow" />
             </Link>
           )}
@@ -99,29 +99,28 @@ export default function CatadorProgress({ progress, onRecharge }: { progress: Us
   );
 }
 
-export function CatadorActivity({ progress }: { progress: UserProgress | null }) {
-  const lastProfile = previouslyUnlockedPath(progress);
+export function CatadorActivity({ progress, onOpenContent }: {
+  progress: UserProgress | null;
+  onOpenContent: () => void;
+}) {
   const unlocked = progress?.unlockedContentCount ?? 0;
   const deposits = progress?.serviceDepositCount ?? 0;
 
   return (
     <section aria-labelledby="catador-activity-title" className={styles.activity}>
       <h2 id="catador-activity-title">Tu actividad</h2>
-      <Link href={lastProfile || privateListings} className={styles.activityCard}>
+      <button type="button" onClick={onOpenContent} aria-haspopup="dialog" className={styles.activityCard}>
         <span className={styles.activityIcon}><Icon name="lock" /></span>
         <span className={styles.activityInfo}>
-          <strong>Contenido privado</strong>
+          <strong>Contenido desbloqueado</strong>
           <span>
             {unlocked ? `${unlocked} ${unlocked === 1 ? "archivo desbloqueado" : "archivos desbloqueados"}.`
-              : "Fotos y videos disponibles para desbloquear."}
-            {lastProfile && progress?.latestUnlockedProvider?.name && (
-              <> Último perfil · {progress.latestUnlockedProvider.name}</>
-            )}
+              : "Vuelve a ver tus fotos y videos privados."}
           </span>
-          <span className={styles.activityAction}>{lastProfile ? "Ver último perfil" : "Explorar contenido privado"}</span>
+          <span className={styles.activityAction}>Ver mi contenido</span>
         </span>
         <Icon name="arrow" className={styles.activityArrow} />
-      </Link>
+      </button>
       <Link href="/escorts" className={`${styles.activityCard} ${styles.depositsCard}`}>
         <span className={styles.activityIcon}><Icon name="receipt" /></span>
         <span className={styles.activityInfo}>

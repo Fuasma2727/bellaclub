@@ -397,6 +397,8 @@ a.primaryButton:hover {
   border: 1px solid rgb(var(--activity-color) / 24%);
   border-radius: 12px;
   background: linear-gradient(125deg, rgb(var(--activity-color) / 9%), transparent 82%), #17161d;
+  text-align: left;
+  cursor: pointer;
 }
 
 .depositsCard {
@@ -442,6 +444,158 @@ a.primaryButton:hover {
 .activityArrow {
   align-self: center;
   color: rgb(var(--activity-color));
+}
+
+.library {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 24px), 690px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ffffff26;
+  border-radius: 16px;
+  background: #141318;
+  color: #faf7fb;
+}
+
+.library::backdrop {
+  background: #09060bd6;
+}
+
+.libraryShell {
+  display: flex;
+  max-height: calc(100dvh - 26px);
+  flex-direction: column;
+}
+
+.libraryHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.libraryHeader h2 {
+  font-size: clamp(19px, 4vw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.libraryHeader button {
+  min-width: 44px;
+}
+
+.libraryBody {
+  display: grid;
+  gap: 11px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.libraryList {
+  display: grid;
+  gap: 7px;
+}
+
+.libraryItem {
+  display: grid;
+  width: 100%;
+  min-height: 62px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid #c2a5ff29;
+  border-radius: 10px;
+  background: #c2a5ff0c;
+  text-align: left;
+  cursor: pointer;
+}
+
+.libraryItem:enabled:is(:hover, :focus-visible) {
+  border-color: #c2a5ff8a;
+  background: #c2a5ff1c;
+}
+
+.libraryItem:disabled {
+  border-color: var(--line);
+  background: #ffffff05;
+  color: var(--muted);
+  cursor: default;
+}
+
+.libraryItemIcon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 9px;
+  background: #c2a5ff19;
+  color: #decfff;
+}
+
+.libraryItemInfo {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.libraryItemInfo > span,
+.libraryItem small,
+.libraryFileTitle p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.libraryMore,
+.libraryBack {
+  justify-self: start;
+}
+
+.libraryBack svg {
+  rotate: 180deg;
+}
+
+.libraryNotice {
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  padding: 16px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.libraryFileTitle h3 {
+  font-size: 17px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.libraryPhoto,
+.libraryPlayer {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #09090b;
+}
+
+.libraryPhoto {
+  position: relative;
+  height: min(57dvh, 500px);
+}
+
+.libraryVideo {
+  display: block;
+  width: 100%;
+  max-height: 57dvh;
 }
 
 .editor {
