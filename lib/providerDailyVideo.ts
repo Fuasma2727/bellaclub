@@ -31,5 +31,5 @@ export const canReceiveDailyVideoReward = (profile: {
       ? profile.badgeVerificationLevel
       : null;
 
-  return getVerificationRank(approvedLevel, profile.verificationBadge) >= 1;
+  return getVerificationRank(approvedLevel, profile.verificationBadge) >= 2;
 };

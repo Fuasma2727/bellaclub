@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   doc,
   getDoc,
@@ -11,13 +11,14 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Header from "@/components/header";
 import ProfileOverview from "./_components/ProfileOverview";
+import ProfileFields, { emptyProfileDetails, getProfileDetailsProgress, type ProfileDetails } from "./_components/ProfileFields";
+import ProfileLaunch from "./_components/ProfileLaunch";
 import GalleryPanel, { type GalleryFilter } from "./_components/GalleryPanel";
 import ProfileIcon from "./_components/ProfileIcon";
 import styles from "./profile-dashboard.module.css";
 import PlayableVideo from "@/components/PlayableVideo";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase";
-import { colombia } from "@/lib/colombia";
 import {
   EXTRA_VIDEO_TIME_PRICE,
   PRIVATE_CONTENT_PRICE_OPTIONS,
@@ -30,6 +31,7 @@ import {
   PROVIDER_PROMOTION_PRICE,
 } from "@/lib/providerPromotion";
 import {
+  DAILY_VIDEO_DURATION_HOURS,
   DAILY_VIDEO_FORMAT_LABEL,
   DAILY_VIDEO_MAX_SECONDS,
   DAILY_VIDEO_MAX_UPLOAD_BYTES,
@@ -61,6 +63,7 @@ import {
 } from "@/lib/referralCodes";
 import { getProviderZoneOptions } from "@/lib/providerZones";
 import { DEFAULT_PROVIDER_SUBSCRIPTION_PLAN } from "@/lib/providerSubscriptionPlans";
+import { isProviderSubscriptionPubliclyActive } from "@/lib/providerSubscriptionStatus";
 
 type VerificationStatus = "pending" | "approved" | "rejected";
 type BadgeVerificationStatus = "none" | "pending" | "approved" | "rejected";
@@ -98,15 +101,18 @@ type ProviderProfile = {
   whatsapp?: string;
   photoUrl?: string;
   media?: MediaItem[];
-  profileViews?: number;
   dailyVideo?: DailyVideo | null;
   verificationStatus?: VerificationStatus;
+  verificationPhotoUrl?: string | null;
   verificationBadge?: VerificationBadge | null;
   badgeVerificationStatus?: BadgeVerificationStatus;
   badgeVerificationLevel?: BadgeVerificationLevel;
   profileVisible?: boolean;
   profilePaused?: boolean;
+  blocked?: boolean;
+  blockedReason?: string;
   subscriptionStatus?: string | null;
+  subscriptionManualOverride?: boolean;
   subscriptionNextChargeAt?: {
     toDate?: () => Date;
   } | string | null;
@@ -197,12 +203,6 @@ type DailyVideoResponse = {
   error?: string;
 };
 
-const fieldBaseClass =
-  "w-full rounded-lg border border-white/10 bg-[#09090a] px-3 py-2 text-[13px] text-neutral-100 outline-none transition placeholder:text-neutral-600 focus:border-blue-400/70 focus:ring-2 focus:ring-blue-500/15";
-
-const readOnlyFieldClass =
-  "rounded-md border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sm text-neutral-200";
-
 const privatePriceOptions = PRIVATE_CONTENT_PRICE_OPTIONS;
 
 const verificationOptions = [
@@ -210,25 +210,25 @@ const verificationOptions = [
     level: 1 as BadgeVerificationLevel,
     badge: "bronze" as VerificationBadge,
     title: "Bronce",
-    text: "Foto de cuerpo completo sosteniendo un papel que diga BelaClub y la fecha.",
+    text: "Foto de verificación",
   },
   {
     level: 2 as BadgeVerificationLevel,
     badge: "silver" as VerificationBadge,
     title: "Plata",
-    text: "Video de cuerpo completo sosteniendo un papel que diga BelaClub y la fecha.",
+    text: "Video de verificación",
   },
   {
     level: 3 as BadgeVerificationLevel,
     badge: "gold" as VerificationBadge,
     title: "Oro",
-    text: "Requiere visita presencial.",
+    text: "Visita presencial",
   },
   {
     level: 4 as BadgeVerificationLevel,
     badge: "platinum" as VerificationBadge,
     title: "Diamante",
-    text: "Requiere verificacion por servicio.",
+    text: "Verificación por servicio",
   },
 ];
 
@@ -238,6 +238,12 @@ const badgeLevelByType: Record<VerificationBadge, BadgeVerificationLevel> = {
   gold: 3,
   platinum: 4,
 };
+
+const profileSetupSteps = [
+  { label: "Sobre ti", title: "¿Cómo te presentamos?", description: "Usa tu nombre artístico y el WhatsApp donde quieres recibir mensajes.", icon: "edit" },
+  { label: "Ubicación y tarifa", title: "¿Dónde estás y cuál es tu tarifa?", description: "Tu ciudad ayuda a que te encuentren. La tarifa se muestra en pesos colombianos.", icon: "location" },
+  { label: "Foto principal", title: "Elige tu foto principal", description: "Usa una foto nítida y reciente. Será la imagen principal de tu perfil.", icon: "image" },
+] as const;
 
 const createMediaId = () => {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -992,22 +998,16 @@ export default function PerfilPrestador() {
     useState<BadgeVerificationLevel | null>(null);
   const [profileVisible, setProfileVisible] = useState(false);
   const [profilePaused, setProfilePaused] = useState(false);
-  const [subscriptionStatus, setSubscriptionStatus] = useState<string | null>(
-    null
-  );
+  const [profileAccess, setProfileAccess] = useState<Pick<ProviderProfile,
+    "blocked" | "blockedReason" | "subscriptionStatus" | "subscriptionManualOverride" | "subscriptionNextChargeAt" | "verificationPhotoUrl"
+  >>({});
 
   const [editMode, setEditMode] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [department, setDepartment] = useState("");
-  const [city, setCity] = useState("");
-  const [zone, setZone] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
+  const [profileDetails, setProfileDetails] = useState(emptyProfileDetails);
+  const [profileDraft, setProfileDraft] = useState(emptyProfileDetails);
   const [photoUrl, setPhotoUrl] = useState("");
   const [media, setMedia] = useState<MediaItem[]>([]);
-  const [profileViews, setProfileViews] = useState(0);
-  const [privateContentIncome, setPrivateContentIncome] = useState(0);
+  const [privateContentIncome, setPrivateContentIncome] = useState<number | null>(null);
   const [videoSecondsExtra, setVideoSecondsExtra] = useState(0);
 
   const [saving, setSaving] = useState(false);
@@ -1040,13 +1040,12 @@ export default function PerfilPrestador() {
     useState(false);
   const [showDailyVideoModal, setShowDailyVideoModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all");
   const publicUploadRef = useRef<HTMLInputElement>(null);
   const privateUploadRef = useRef<HTMLInputElement>(null);
   const replaceVideoInputRef = useRef<HTMLInputElement>(null);
   const replaceVideoTarget = useRef<{ details: GalleryVideoReplacement; private: boolean } | null>(null);
-  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [onboardingStep, setOnboardingStep] = useState<number | null>(null);
   const [onboardingError, setOnboardingError] = useState("");
   const [inviteCopyMessage, setInviteCopyMessage] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -1062,6 +1061,7 @@ export default function PerfilPrestador() {
   const verificationUploadProgressRef =
     useRef<MediaUploadProgressItem | null>(null);
   const verificationFileAreaRef = useRef<HTMLDivElement | null>(null);
+  const verificationDialogRef = useRef<HTMLDialogElement>(null);
   const [promotedUntil, setPromotedUntil] = useState<string | null>(null);
   const [dailyVideoUrl, setDailyVideoUrl] = useState("");
   const [dailyVideoExpiresAt, setDailyVideoExpiresAt] = useState<string | null>(
@@ -1070,7 +1070,6 @@ export default function PerfilPrestador() {
   const [uploadingDailyVideo, setUploadingDailyVideo] = useState(false);
   const [dailyVideoUploadProgress, setDailyVideoUploadProgress] = useState<number | null>(0);
   const [dailyVideoUploadError, setDailyVideoUploadError] = useState("");
-  const onboardingInitializedRef = useRef(false);
 
   const mediaList = useMemo<MediaItem[]>(() => {
     return [
@@ -1112,103 +1111,39 @@ export default function PerfilPrestador() {
     ? new Date(dailyVideoExpiresAt).getTime() > Date.now()
     : false;
 
-  const cities = useMemo(() => {
-    return (
-      colombia.departments.find((item) => item.name === department)?.cities ||
-      []
-    );
-  }, [department]);
-  const zoneOptions = useMemo(() => getProviderZoneOptions(city), [city]);
-
   const hasProfilePhoto = Boolean(photoUrl);
-  const whatsappDigits = whatsapp.replace(/\D/g, "");
-  const onboardingPriceNumber = Number(price);
-  const hasRequiredIdentity = Boolean(
-    name.trim().length >= 2 && whatsappDigits.length >= 10
-  );
-  const hasRequiredService = Boolean(
-    department &&
-      city &&
-      price &&
-      Number.isFinite(onboardingPriceNumber) &&
-      onboardingPriceNumber > 0
-  );
-  const hasRequiredProfileInfo =
-    hasRequiredIdentity && hasRequiredService && hasProfilePhoto;
-  const firstIncompleteOnboardingStep = !hasRequiredIdentity
-    ? 0
-    : !hasRequiredService
-      ? 1
-      : 2;
-  const onboardingProgress = [
-    hasRequiredIdentity,
-    hasRequiredService,
-    hasProfilePhoto,
-  ].filter(Boolean).length;
-  const onboardingStepValid =
-    onboardingStep === 0
-      ? hasRequiredIdentity
-      : onboardingStep === 1
-        ? hasRequiredService
-        : hasProfilePhoto;
-  const visiblePublicly = profileVisible && hasProfilePhoto;
-  const hasBasicInfo = Boolean(
-    name.trim() &&
-      price &&
-      department &&
-      city &&
-      whatsapp.trim() &&
-      description.trim()
-  );
-  const hasGalleryContent = media.length > 0;
-  const profileReadiness = [
-    hasBasicInfo,
-    verificationStatus === "approved",
-    hasGalleryContent,
-    visiblePublicly,
-  ].filter(Boolean).length;
-  const subscriptionLabel =
-    subscriptionStatus === "active"
-      ? "Plan activo"
-      : subscriptionStatus === "paused"
-        ? "Plan pausado"
-        : subscriptionStatus === "past_due"
-          ? "Plan pendiente"
-          : subscriptionStatus === "admin_override"
-            ? "Activada por admin"
-            : "Activar plan";
-  const subscriptionIsOk =
-    subscriptionStatus === "active" ||
-    subscriptionStatus === "admin_override" ||
-    subscriptionStatus === "paused";
-  const profileIndicatorIsOk = visiblePublicly && !profilePaused;
-  const profileIndicatorLabel = profileIndicatorIsOk
-    ? "Perfil visible"
-    : profilePaused
-      ? "Perfil pausado"
-      : !hasProfilePhoto
-        ? "Falta foto de perfil"
-        : verificationStatus === "rejected"
-          ? "Verificacion rechazada"
-          : verificationStatus === "pending"
-            ? "Verificacion pendiente"
-            : "Perfil oculto";
-  const profileIndicatorText = profileIndicatorIsOk
-    ? "Perfil visible"
-    : profilePaused
-      ? "Pausado"
-      : !hasProfilePhoto
-        ? "Falta foto"
-        : verificationStatus === "rejected"
-          ? "Rechazado"
-          : verificationStatus === "pending"
-            ? "En revisión"
-            : "Oculto";
-  const profileIndicatorTone = profileIndicatorIsOk
-    ? "ok"
-    : verificationStatus === "rejected"
-      ? "error"
-      : "warning";
+  const setupProgress = getProfileDetailsProgress(profileDraft, photoUrl);
+  const { name, price, zone, city, department } = profileDetails;
+  const { subscriptionStatus, blocked, blockedReason, verificationPhotoUrl } = profileAccess;
+  const planActive = isProviderSubscriptionPubliclyActive(profileAccess);
+  const profileApproved = verificationStatus === "approved";
+  const visiblePublicly = profileApproved && profileVisible && hasProfilePhoto &&
+    !profilePaused && !blocked && planActive;
+  const verificationInReview = badgeVerificationStatus === "pending" ||
+    (verificationStatus === "pending" && (Boolean(verificationPhotoUrl) || badgeVerificationStatus === "approved"));
+  const verificationRejected = verificationStatus === "rejected" || badgeVerificationStatus === "rejected";
+  const launchPhase = profilePaused ? "paused"
+    : blocked && blockedReason !== "subscription_unpaid" ? "hidden"
+    : profileApproved ? (planActive ? "hidden" : "plan")
+    : verificationInReview ? "review"
+    : verificationRejected ? "retry" : "verify";
+  const profileIndicatorText = visiblePublicly ? "Perfil visible"
+    : profilePaused ? "Perfil pausado"
+    : launchPhase === "review" ? "En revisión"
+    : launchPhase === "retry" ? "Verificación rechazada"
+    : launchPhase === "verify" ? "Por verificar"
+    : launchPhase === "plan" ? "Plan pendiente"
+    : "Perfil oculto";
+  const profileIndicatorTone = visiblePublicly ? "ok" : launchPhase === "retry" ? "error" : "warning";
+  const dailyVideoRequirement = visiblePublicly ? ""
+    : profilePaused ? "Disponible al reactivar tu perfil"
+    : !profileApproved ? "Requiere aprobación y plan activo"
+    : launchPhase === "plan" ? "Disponible con plan activo"
+    : "Requiere un perfil visible";
+  const subscriptionLabel = profilePaused ? "Plan pausado"
+    : planActive ? "Plan activo"
+    : subscriptionStatus ? "Plan pendiente" : "Activar plan";
+  const subscriptionIsOk = planActive || profilePaused;
   const profilePriceNumber = Number(price);
   const profilePriceLabel =
     price && Number.isFinite(profilePriceNumber)
@@ -1232,45 +1167,6 @@ export default function PerfilPrestador() {
     typeof window !== "undefined" && user?.uid
       ? `${window.location.origin}/register?ref=${encodeURIComponent(user.uid)}`
       : "";
-  const onboardingSteps = [
-    {
-      label: "Datos del perfil",
-      description: hasBasicInfo
-        ? "Nombre, ubicacion, precio y WhatsApp completos."
-        : "Completa nombre, ubicacion, precio, WhatsApp y descripcion.",
-      done: hasBasicInfo,
-      action: "profile",
-      cta: "Completar datos",
-    },
-    {
-      label: "Verificación",
-      description:
-        verificationStatus === "approved"
-          ? "Tu perfil ya fue aprobado."
-          : "Solicita una verificacion para activar tu perfil.",
-      done: verificationStatus === "approved",
-      action: "verification",
-      cta: "Solicitar",
-    },
-    {
-      label: "Contenido",
-      description: hasGalleryContent
-        ? "Ya tienes contenido visible para clientes."
-        : "Sube contenido publico o privado para mejorar tu perfil.",
-      done: hasGalleryContent,
-      action: "gallery",
-      cta: "Ir a galeria",
-    },
-    {
-      label: "Publicación",
-      description: visiblePublicly
-        ? "Tu perfil esta visible publicamente."
-        : "Cuando todo este listo aparecera en la pagina principal.",
-      done: visiblePublicly,
-      action: "status",
-      cta: "Ver estado",
-    },
-  ];
   const effectiveVerificationBadge = verificationBadge;
   const currentVerificationLevel = effectiveVerificationBadge
     ? badgeLevelByType[effectiveVerificationBadge]
@@ -1286,6 +1182,8 @@ export default function PerfilPrestador() {
   const canUpgradeVerification = currentVerificationLevel > 0 &&
     currentVerificationLevel < 4 &&
     badgeVerificationStatus !== "pending";
+  const canRequestVerification = !requestingBadgeVerification &&
+    badgeVerificationStatus !== "pending" && availableVerificationOptions.length > 0;
   const effectiveBadgeLabel =
     effectiveVerificationBadge === "bronze"
       ? "Bronce"
@@ -1345,34 +1243,6 @@ export default function PerfilPrestador() {
       });
     }, 90);
   };
-  const scrollToProfileSection = (id: string) => {
-    window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 80);
-  };
-  const handleOnboardingAction = (action: string) => {
-    if (action === "profile") {
-      setEditMode(true);
-      scrollToProfileSection("datos-publicos");
-      return;
-    }
-
-    if (action === "verification") {
-      openVerificationRequest();
-      return;
-    }
-
-    if (action === "gallery") {
-      scrollToProfileSection("galeria-perfil");
-      return;
-    }
-
-    scrollToProfileSection("estado-perfil");
-  };
-
   useEffect(() => {
     if (!authLoading && !user) {
       router.push("/login");
@@ -1380,26 +1250,10 @@ export default function PerfilPrestador() {
   }, [authLoading, user, router]);
 
   useEffect(() => {
-    if (
-      pageLoading ||
-      role !== "prestador" ||
-      onboardingInitializedRef.current
-    ) {
-      return;
-    }
-
-    setOnboardingStep(firstIncompleteOnboardingStep);
-    onboardingInitializedRef.current = true;
-  }, [firstIncompleteOnboardingStep, pageLoading, role]);
-
-  useEffect(() => {
-    if (zone && !zoneOptions.includes(zone)) {
-      setZone("");
-    }
-  }, [zone, zoneOptions]);
-
-  useEffect(() => {
     if (!showVerificationModal) return;
+
+    const dialog = verificationDialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
 
     const selectedIsAvailable = availableVerificationOptions.some(
       (option) => option.level === selectedVerificationLevel
@@ -1424,6 +1278,7 @@ export default function PerfilPrestador() {
 
       setPageLoading(true);
       setError("");
+      setPrivateContentIncome(null);
 
       try {
         const ref = doc(db, "users", user.uid);
@@ -1436,46 +1291,34 @@ export default function PerfilPrestador() {
 
         const data = snap.data() as ProviderProfile;
 
+        const details: ProfileDetails = {
+          name: data.name || "",
+          description: data.description || "",
+          price: data.price ? String(data.price) : "",
+          department: data.department || "",
+          city: data.city || "",
+          zone: data.zone && getProviderZoneOptions(data.city || "").includes(data.zone) ? data.zone : "",
+          whatsapp: data.whatsapp || "",
+        };
+        const firstIncompleteStep = getProfileDetailsProgress(details, data.photoUrl || "").indexOf(false);
         setRole(data.role || "");
-        setName(data.name || "");
-        setDescription(data.description || "");
-        setPrice(data.price ? String(data.price) : "");
-        setDepartment(data.department || "");
-        setCity(data.city || "");
-        setZone(data.zone || "");
-        setWhatsapp(data.whatsapp || "");
+        setProfileDetails(details);
+        setProfileDraft(details);
+        setOnboardingStep(firstIncompleteStep < 0 ? null : firstIncompleteStep);
         setPhotoUrl(data.photoUrl || "");
         setMedia(Array.isArray(data.media) ? data.media : []);
-        setProfileViews(Number(data.profileViews || 0));
         setVerificationStatus(data.verificationStatus || "pending");
         setVerificationBadge(data.verificationBadge || null);
         setBadgeVerificationStatus(data.badgeVerificationStatus || "none");
         setBadgeVerificationLevel(data.badgeVerificationLevel || null);
         setProfileVisible(Boolean(data.profileVisible));
         setProfilePaused(Boolean(data.profilePaused));
-        setSubscriptionStatus(data.subscriptionStatus || null);
+        setProfileAccess(data);
         setVideoSecondsExtra(Number(data.videoSecondsExtra || 0));
         setPromotedUntil(getDateValue(data.promotedUntil));
         setDailyVideoUrl(data.dailyVideo?.url || "");
         setDailyVideoExpiresAt(getDateValue(data.dailyVideo?.expiresAt));
 
-        try {
-          const financeRes = await fetch("/api/provider-finances", {
-            headers: {
-              Authorization: `Bearer ${await user.getIdToken()}`,
-            },
-          });
-
-          if (financeRes.ok) {
-            const financeData =
-              (await financeRes.json()) as ProviderFinanceResponse;
-            setPrivateContentIncome(
-              Number(financeData.summary?.privateContentIncome || 0)
-            );
-          }
-        } catch {
-          setPrivateContentIncome(0);
-        }
       } catch (loadError) {
         const text =
           loadError instanceof Error
@@ -1489,6 +1332,28 @@ export default function PerfilPrestador() {
 
     void loadData();
   }, [user]);
+
+  useEffect(() => {
+    if (!user || pageLoading || role !== "prestador" || onboardingStep !== null) return;
+
+    const controller = new AbortController();
+    const loadIncome = async () => {
+      try {
+        const response = await fetch("/api/provider-finances", {
+          headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+          signal: controller.signal,
+        });
+        if (response.ok && !controller.signal.aborted) {
+          const finances = await response.json() as ProviderFinanceResponse;
+          setPrivateContentIncome(Number(finances.summary?.privateContentIncome || 0));
+        }
+      } catch {
+        // Income stays unavailable if the summary cannot be loaded.
+      }
+    };
+    void loadIncome();
+    return () => controller.abort();
+  }, [onboardingStep, pageLoading, role, user]);
 
   useEffect(() => {
     document.body.style.overflow =
@@ -1536,93 +1401,68 @@ export default function PerfilPrestador() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [expandedMedia, mediaList.length]);
 
-  const saveProfile = async () => {
-    if (!user) return;
-
-    setSaving(true);
-    setError("");
-
-    try {
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          name: name.trim(),
-          description: description.trim(),
-          price: price ? Number(price) : "",
-          department,
-          city,
-          zone: zoneOptions.length > 0 ? zone.trim() : "",
-          whatsapp: whatsapp.trim(),
-          profileUpdatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      setEditMode(false);
-      showSuccess("Perfil actualizado");
-    } catch (saveError) {
-      const text =
-        saveError instanceof Error
-          ? saveError.message
-          : "No pudimos guardar los cambios";
-      setError(text);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const saveOnboardingStep = async (step: number) => {
-    if (!user) return;
-
-    setSaving(true);
-    setError("");
+const updateDraft = (changes: Partial<ProfileDetails>) => {
+    setProfileDraft((current) => ({ ...current, ...changes }));
     setOnboardingError("");
-
-    try {
-      const payload =
-        step === 0
-          ? {
-              name: name.trim(),
-              whatsapp: whatsapp.trim(),
-              profileUpdatedAt: serverTimestamp(),
-            }
-          : {
-              name: name.trim(),
-              whatsapp: whatsapp.trim(),
-              price: Number(price),
-              department,
-              city,
-              zone: zoneOptions.length > 0 ? zone.trim() : "",
-              profileUpdatedAt: serverTimestamp(),
-            };
-
-      await setDoc(doc(db, "users", user.uid), payload, { merge: true });
-    } catch (saveError) {
-      const text =
-        saveError instanceof Error
-          ? saveError.message
-          : "No pudimos guardar este paso";
-      setOnboardingError(text);
-      throw saveError;
-    } finally {
-      setSaving(false);
-    }
   };
 
-  const continueOnboarding = async () => {
-    if (!onboardingStepValid) return;
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || saving || uploadingProfile) return;
+
+    if (onboardingStep === 2) {
+      if (hasProfilePhoto) setOnboardingStep(null);
+      return;
+    }
+
+    if (onboardingStep !== 1 && !setupProgress[0]) {
+      setOnboardingError("Escribe un nombre de al menos 2 caracteres y un WhatsApp con al menos 10 dígitos.");
+      return;
+    }
+
+    if (onboardingStep !== 0 && !setupProgress[1]) {
+      setOnboardingError("Elige tu departamento y ciudad e indica un precio mayor a cero.");
+      return;
+    }
+
+    const identity = {
+      name: profileDraft.name.trim(),
+      whatsapp: profileDraft.whatsapp.trim(),
+      description: profileDraft.description.trim(),
+    };
+    const location = {
+      department: profileDraft.department,
+      city: profileDraft.city,
+      zone: profileDraft.zone,
+      price: profileDraft.price,
+    };
+    const changes = onboardingStep === 0 ? identity
+      : onboardingStep === 1 ? location
+      : { ...identity, ...location };
+
+    setSaving(true);
+    setOnboardingError("");
+    setError("");
 
     try {
-      await saveOnboardingStep(onboardingStep);
+      await setDoc(doc(db, "users", user.uid), {
+        ...changes,
+        ...("price" in changes ? { price: Number(changes.price) } : {}),
+        profileUpdatedAt: serverTimestamp(),
+      }, { merge: true });
+      setProfileDetails((current) => ({ ...current, ...changes }));
 
-      if (onboardingStep < 2) {
-        setOnboardingStep((step) => Math.min(step + 1, 2));
-        return;
+      if (onboardingStep !== null) {
+        setOnboardingStep(onboardingStep + 1);
+      } else {
+        setEditMode(false);
+        showSuccess("Cambios guardados");
       }
-
-      showSuccess("Perfil base completado");
-    } catch {
-      // saveOnboardingStep already published the visible error.
+    } catch (saveError) {
+      console.error("No pudimos guardar el perfil", saveError);
+      setOnboardingError("No pudimos guardar los cambios. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1639,30 +1479,23 @@ export default function PerfilPrestador() {
 
     try {
       const url = await uploadFile(file, await user.getIdToken());
-      setPhotoUrl(url);
+      const restoreVisibility = !hasProfilePhoto && !profileVisible && profileApproved &&
+        !profilePaused && !blocked && planActive;
 
       await setDoc(
         doc(db, "users", user.uid),
         {
           photoUrl: url,
-          profileVisible:
-            verificationStatus === "approved" &&
-            !profilePaused &&
-            subscriptionStatus !== "past_due",
+          ...(restoreVisibility ? { profileVisible: true } : {}),
           profileUpdatedAt: serverTimestamp(),
         },
         { merge: true }
       );
 
-      if (
-        verificationStatus === "approved" &&
-        !profilePaused &&
-        subscriptionStatus !== "past_due"
-      ) {
-        setProfileVisible(true);
-      }
+      setPhotoUrl(url);
+      if (restoreVisibility) setProfileVisible(true);
 
-      showSuccess("Foto de perfil actualizada");
+      if (onboardingStep === null) showSuccess("Foto de perfil actualizada");
     } catch (uploadError) {
       const text =
         uploadError instanceof Error
@@ -2137,14 +1970,15 @@ export default function PerfilPrestador() {
       setDailyVideoUrl(data.dailyVideo.url);
       setDailyVideoExpiresAt(data.dailyVideo.expiresAt || null);
       setShowDailyVideoUploadModal(false);
+      const publishedMessage = `Video del día publicado por ${DAILY_VIDEO_DURATION_HOURS} horas.`;
       showSuccess(
         data.rewardEligible === false
-          ? "Video del dia publicado por 4 horas. El bono se activa desde verificacion bronce."
+          ? `${publishedMessage} El bono se activa a partir del nivel Plata.`
           : data.rewardGranted
-          ? `Video del dia publicado por 4 horas. Bono de $${Number(
-              data.rewardAmount || DAILY_VIDEO_REWARD_AMOUNT
-            ).toLocaleString("es-CO")} agregado a tu saldo.`
-          : "Video del dia publicado por 4 horas. El bono de hoy ya fue pagado."
+            ? `${publishedMessage} Bono de $${Number(
+                data.rewardAmount || DAILY_VIDEO_REWARD_AMOUNT
+              ).toLocaleString("es-CO")} agregado a tu saldo.`
+            : `${publishedMessage} El bono de hoy ya fue pagado.`
       );
     } catch (dailyVideoError) {
       const text =
@@ -2185,13 +2019,14 @@ export default function PerfilPrestador() {
         !data.paused && verificationStatus === "approved" &&
           data.subscriptionResult !== "blocked"
       );
-      setSubscriptionStatus(
-        data.paused
-          ? "paused"
-          : data.subscriptionResult === "blocked"
-            ? "past_due"
-            : "active"
-      );
+      const updatedProfile = await getDoc(doc(db, "users", user.uid))
+        .then((snapshot) => snapshot.data() as ProviderProfile | undefined)
+        .catch(() => undefined);
+      if (updatedProfile) {
+        setProfileAccess(updatedProfile);
+        setProfileVisible(Boolean(updatedProfile.profileVisible));
+        setProfilePaused(Boolean(updatedProfile.profilePaused));
+      }
       setShowPauseModal(false);
       showSuccess(
         data.paused
@@ -2216,20 +2051,17 @@ export default function PerfilPrestador() {
   const openVerificationRequest = () => {
     const firstAvailableLevel = availableVerificationOptions[0]?.level;
 
-    if (!firstAvailableLevel) return;
+    if (!canRequestVerification || !firstAvailableLevel) return;
 
+    setError("");
     setSelectedVerificationLevel(firstAvailableLevel);
     setVerificationFile(null);
     clearVerificationUploadProgress();
     setShowVerificationModal(true);
-
-    if (firstAvailableLevel === 1 || firstAvailableLevel === 2) {
-      scrollToVerificationFileArea();
-    }
   };
 
   const requestBadgeVerification = async () => {
-    if (!user) return;
+    if (!user || !canRequestVerification) return;
 
     if (selectedVerificationLevel <= currentVerificationLevel) {
       setError("Selecciona un nivel superior al que ya tienes aprobado");
@@ -2336,7 +2168,7 @@ export default function PerfilPrestador() {
       window.setTimeout(() => {
         closeVerificationModal();
       }, progressItem ? 650 : 0);
-      showSuccess("Solicitud de verificacion enviada");
+      showSuccess("Solicitud de verificación enviada");
     } catch (requestError) {
       const text =
         requestError instanceof Error
@@ -2383,382 +2215,184 @@ export default function PerfilPrestador() {
     );
   }
 
-  if (role === "prestador" && !hasRequiredProfileInfo) {
-    const onboardingItems = [
-      {
-        title: "Identidad",
-        text: "Nombre publico y WhatsApp",
-        done: hasRequiredIdentity,
-      },
-      {
-        title: "Servicio",
-        text: "Precio, departamento y ciudad",
-        done: hasRequiredService,
-      },
-      {
-        title: "Foto",
-        text: "Imagen principal del perfil",
-        done: hasProfilePhoto,
-      },
-    ];
-    const currentOnboardingItem =
-      onboardingItems[onboardingStep] || onboardingItems[0];
-    const continueLabel =
-      uploadingProfile
-        ? "Subiendo foto..."
-        : saving
-          ? "Guardando..."
-          : onboardingStep === 2
-            ? hasProfilePhoto
-              ? "Entrar al panel"
-              : "Foto pendiente"
-            : "Continuar";
+
+  if (role === "prestador" && onboardingStep !== null) {
+    const step = profileSetupSteps[onboardingStep];
+    const isPhotoStep = onboardingStep === 2;
+    const completed = getProfileDetailsProgress(profileDetails, photoUrl);
+    const feedback = onboardingError || error;
 
     return (
-      <div className="min-h-screen bg-[#050505] pt-14 text-white sm:pt-16">
+      <div className="min-h-screen bg-[#09090b] pt-14 text-white sm:pt-16">
         <Header />
-
-        <main className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-5 sm:px-6 lg:grid-cols-[320px_1fr] lg:px-8 lg:py-8">
-          {(message || error || onboardingError) && (
-            <div
-              className={`lg:col-span-2 rounded-md border px-4 py-3 text-sm ${
-                error || onboardingError
-                  ? "border-rose-500/30 bg-rose-500/10 text-rose-100"
-                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
-              }`}
-            >
-              {error || onboardingError || message}
-            </div>
-          )}
-
-          <aside className="rounded-lg border border-white/[0.08] bg-[#101012] p-5 shadow-xl shadow-black/25">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">
-              Creacion de perfil
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold text-white">
-              Configura tu perfil profesional
-            </h1>
-            <p className="mt-3 text-sm leading-6 text-neutral-400">
-              Completa la informacion minima para entrar a tu panel y solicitar
-              verificacion.
-            </p>
-
-            <div className="mt-5 rounded-md border border-white/[0.08] bg-white/[0.03] p-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-neutral-400">
-                  Progreso
-                </span>
-                <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 text-xs font-semibold text-blue-100">
-                  {onboardingProgress}/3
-                </span>
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.08]">
-                <div
-                  className="h-full rounded-full bg-blue-400 transition-all"
-                  style={{ width: `${(onboardingProgress / 3) * 100}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-2">
-              {onboardingItems.map((item, index) => (
-                <button
-                  key={item.title}
-                  type="button"
-                  onClick={() => {
-                    if (index <= onboardingStep) {
-                      setOnboardingStep(index);
-                    }
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-md border p-3 text-left transition ${
-                    index === onboardingStep
-                      ? "border-blue-300/35 bg-blue-400/[0.08]"
-                      : item.done
-                        ? "border-emerald-300/20 bg-emerald-400/[0.06]"
-                        : "border-white/[0.08] bg-black/20"
-                  }`}
+        <main className={`${styles.dashboard} ${styles.setup}`}>
+          <aside className={styles.setupSidebar}>
+            <h1>Crea tu perfil</h1>
+            <ol className={styles.setupSteps} aria-label="Pasos de configuración">
+              {profileSetupSteps.map((item, index) => (
+                <li
+                  key={item.label}
+                  aria-current={index === onboardingStep ? "step" : undefined}
+                  className={completed[index] && index !== onboardingStep ? styles.setupDone : undefined}
                 >
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                      item.done
-                        ? "border-emerald-300/35 bg-emerald-400/15 text-emerald-100"
-                        : index === onboardingStep
-                          ? "border-blue-300/35 bg-blue-400/15 text-blue-100"
-                          : "border-white/10 bg-white/[0.04] text-neutral-500"
-                    }`}
-                  >
-                    {item.done ? "OK" : index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-white">
-                      {item.title}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-neutral-500">
-                      {item.text}
-                    </span>
-                  </span>
-                </button>
+                  <span><ProfileIcon name={completed[index] && index !== onboardingStep ? "check" : item.icon} /></span>
+                  {item.label}
+                </li>
               ))}
-            </div>
+            </ol>
+            <p className={styles.setupPrivacy}><ProfileIcon name="lock" /> Tu perfil estará oculto hasta que se apruebe y actives tu plan.</p>
           </aside>
-
-          <section className="rounded-lg border border-white/[0.08] bg-[#101012] p-5 shadow-xl shadow-black/25">
-            <div className="flex flex-col gap-3 border-b border-white/[0.08] pb-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">
-                  Paso {onboardingStep + 1} de 3
-                </p>
-                <h2 className="mt-2 text-2xl font-semibold text-white">
-                  {currentOnboardingItem.title}
-                </h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                  {currentOnboardingItem.text}
-                </p>
-              </div>
-              <div className="rounded-md border border-white/[0.08] bg-black/25 px-3 py-2 text-xs font-semibold text-neutral-300">
-                {onboardingStepValid ? "Listo para continuar" : "Pendiente"}
-              </div>
-            </div>
-
-            {onboardingStep === 0 && (
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="onboarding-name"
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                  >
-                    Nombre publico
-                  </label>
-                  <input
-                    id="onboarding-name"
-                    value={name}
-                    onChange={(event) => {
-                      setName(event.target.value);
-                      setOnboardingError("");
-                    }}
-                    className={fieldBaseClass}
-                    placeholder="Nombre artistico"
-                    autoFocus
-                  />
-                  <p className="mt-1.5 text-xs text-neutral-500">
-                    Minimo 2 caracteres.
-                  </p>
+          <form className={styles.setupForm} onSubmit={saveProfile} aria-labelledby="setup-title">
+            <header className={styles.setupHeading}>
+              <p>Paso {onboardingStep + 1} de {profileSetupSteps.length}</p>
+              <h2 id="setup-title">{step.title}</h2>
+              <div>{step.description}</div>
+            </header>
+            {isPhotoStep ? (
+              <div className={styles.photoSetup}>
+                <div className={styles.photoPreview}>
+                  {photoUrl ? (
+                    <Image src={photoUrl} alt="Vista previa de tu foto principal" fill sizes="150px" className="object-cover" />
+                  ) : (
+                    <ProfileIcon name="image" />
+                  )}
                 </div>
-
                 <div>
-                  <label
-                    htmlFor="onboarding-whatsapp"
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                  >
-                    WhatsApp
+                  <label className={styles.photoUpload}>
+                    <ProfileIcon name={photoUrl ? "edit" : "plus"} />
+                    {uploadingProfile ? "Subiendo foto…" : photoUrl ? "Cambiar foto" : "Elegir foto"}
+                    <input type="file" accept="image/*" disabled={uploadingProfile} onChange={handleProfilePhoto} />
                   </label>
-                  <div className="flex items-center rounded-lg border border-white/10 bg-[#09090a] px-3 transition focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/15">
-                    <span className="text-sm font-semibold text-emerald-300">
-                      WA
-                    </span>
-                    <input
-                      id="onboarding-whatsapp"
-                      type="tel"
-                      value={whatsapp}
-                      onChange={(event) => {
-                        setWhatsapp(event.target.value);
-                        setOnboardingError("");
-                      }}
-                      className="w-full bg-transparent px-2 py-2 text-[13px] outline-none placeholder:text-neutral-600"
-                      placeholder="3001234567"
-                    />
-                  </div>
-                  <p className="mt-1.5 text-xs text-neutral-500">
-                    Usa un numero real para que puedan contactarte.
-                  </p>
+                  {uploadingProfile && <p className="sr-only" role="status">Subiendo foto principal</p>}
                 </div>
               </div>
+            ) : (
+              <fieldset disabled={saving}>
+                <ProfileFields group={onboardingStep === 0 ? "identity" : "location"} details={profileDraft} onChange={updateDraft} />
+              </fieldset>
             )}
-
-            {onboardingStep === 1 && (
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="onboarding-price"
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                  >
-                    Precio base
-                  </label>
-                  <div className="flex items-center rounded-lg border border-white/10 bg-[#09090a] px-3 transition focus-within:border-blue-400/70 focus-within:ring-2 focus-within:ring-blue-500/15">
-                    <span className="text-neutral-500">$</span>
-                    <input
-                      id="onboarding-price"
-                      type="number"
-                      min={0}
-                      step={10000}
-                      value={price}
-                      onChange={(event) => {
-                        setPrice(event.target.value);
-                        setOnboardingError("");
-                      }}
-                      className="w-full bg-transparent px-2 py-2 text-[13px] outline-none"
-                      placeholder="50000"
-                      autoFocus
-                    />
-                    <span className="text-sm text-neutral-500">COP</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="onboarding-department"
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                  >
-                    Departamento
-                  </label>
-                  <select
-                    id="onboarding-department"
-                    value={department}
-                    onChange={(event) => {
-                      setDepartment(event.target.value);
-                      setCity("");
-                      setZone("");
-                      setOnboardingError("");
-                    }}
-                    className={fieldBaseClass}
-                  >
-                    <option value="">Selecciona</option>
-                    {colombia.departments.map((item) => (
-                      <option key={item.name} value={item.name}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="onboarding-city"
-                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                  >
-                    Ciudad
-                  </label>
-                  <select
-                    id="onboarding-city"
-                    value={city}
-                    onChange={(event) => {
-                      setCity(event.target.value);
-                      setZone("");
-                      setOnboardingError("");
-                    }}
-                    disabled={!department}
-                    className={`${fieldBaseClass} disabled:cursor-not-allowed disabled:opacity-50`}
-                  >
-                    <option value="">Selecciona</option>
-                    {cities.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {zoneOptions.length > 0 && (
-                  <div>
-                    <label
-                      htmlFor="onboarding-zone"
-                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                    >
-                      Zona
-                    </label>
-                    <select
-                      id="onboarding-zone"
-                      value={zone}
-                      onChange={(event) => {
-                        setZone(event.target.value);
-                        setOnboardingError("");
-                      }}
-                      className={fieldBaseClass}
-                    >
-                      <option value="">Opcional</option>
-                      {zoneOptions.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {onboardingStep === 2 && (
-              <div className="mt-5 grid gap-5 lg:grid-cols-[220px_1fr] lg:items-center">
-                <div className="flex justify-center lg:justify-start">
-                  <div className="relative h-44 w-44 overflow-hidden rounded-full border border-white/15 bg-zinc-900 shadow-2xl shadow-black/35 ring-4 ring-white/[0.04]">
-                    <Image
-                      src={photoUrl || "/default-avatar.png"}
-                      alt="Foto de perfil"
-                      fill
-                      className="object-cover"
-                      sizes="176px"
-                      priority
-                    />
-                    {uploadingProfile && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-sm font-semibold text-white">
-                        Subiendo...
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-semibold text-white">
-                    Sube una foto principal clara
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-neutral-400">
-                    Esta imagen sera la primera impresion de tu perfil. Usa una
-                    foto vertical, nitida y reciente.
-                  </p>
-                  <label className="mt-4 inline-flex h-11 cursor-pointer items-center justify-center rounded-md bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60">
-                    {photoUrl ? "Cambiar foto" : "Subir foto de perfil"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      disabled={uploadingProfile}
-                      onChange={handleProfilePhoto}
-                    />
-                  </label>
-                  <p className="mt-3 text-xs text-neutral-500">
-                    Al completarla entraras al panel para solicitar verificacion
-                    y subir galeria.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-col-reverse gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            {feedback && <p role="alert" className={styles.formError}>{feedback}</p>}
+            <div className={styles.formActions}>
+              {onboardingStep > 0 && (
+                <button
+                  className={styles.secondaryButton}
+                  type="button"
+                  disabled={saving || uploadingProfile}
+                  onClick={() => {
+                    setOnboardingStep(onboardingStep - 1);
+                    setOnboardingError("");
+                    setError("");
+                  }}
+                >
+                  Atrás
+                </button>
+              )}
               <button
-                type="button"
-                onClick={() =>
-                  setOnboardingStep((step) => Math.max(step - 1, 0))
-                }
-                disabled={onboardingStep === 0 || saving || uploadingProfile}
-                className="inline-flex h-11 items-center justify-center rounded-md border border-white/10 bg-white/[0.03] px-5 text-sm font-semibold text-neutral-200 transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+                className={styles.primaryButton}
+                type="submit"
+                disabled={saving || uploadingProfile || (isPhotoStep && !hasProfilePhoto)}
               >
-                Atras
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void continueOnboarding()}
-                disabled={!onboardingStepValid || saving || uploadingProfile}
-                className="inline-flex h-11 items-center justify-center rounded-md bg-emerald-600 px-5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {continueLabel}
+                {saving ? "Guardando…" : isPhotoStep ? "Entrar a mi panel" : "Guardar y continuar"} <ProfileIcon name="arrow" />
               </button>
             </div>
-          </section>
+          </form>
         </main>
       </div>
     );
   }
+
+  const prioritizeGallery = !profileApproved;
+  const profileOverview = (
+    <section className={styles.profileSummary} aria-label="Resumen del perfil">
+      <ProfileOverview
+        name={name}
+        photoUrl={photoUrl}
+        location={profileLocationLabel}
+        price={profilePriceLabel}
+        uploadingPhoto={uploadingProfile}
+        editMode={editMode}
+        onPhotoChange={handleProfilePhoto}
+        onPhotoOpen={() => openExpanded(0)}
+        status={profileIndicatorText}
+        statusTone={profileIndicatorTone}
+        subscription={subscriptionLabel}
+        subscriptionOk={subscriptionIsOk}
+        onRecharge={openRechargeBalanceModal}
+        income={privateContentIncome === null ? "—" : `$${privateContentIncome.toLocaleString("es-CO")}`}
+        badge={
+          effectiveVerificationBadge && (
+            <span className={styles.badge}>
+              <VerificationGem
+                badge={effectiveVerificationBadge}
+                className={
+                  effectiveVerificationBadge === "gold"
+                    ? "text-amber-200"
+                    : effectiveVerificationBadge === "bronze"
+                      ? "text-[#d79263]"
+                      : "text-slate-100"
+                }
+              />
+              Nivel {effectiveBadgeLabel}
+            </span>
+          )
+        }
+        verificationLabel={
+          !profileApproved ? undefined
+            : requestingBadgeVerification
+            ? "Procesando…"
+            : badgeVerificationStatus === "pending"
+              ? "Nivel en revisión"
+              : effectiveVerificationBadge
+                ? canUpgradeVerification
+                  ? "Subir de nivel"
+                  : undefined
+                : "Verificar perfil"
+        }
+        verificationDisabled={!canRequestVerification}
+        onVerification={openVerificationRequest}
+        promotionActive={promotionActive}
+        promotionDisabled={
+          buyingPromotion || verificationStatus !== "approved" || !hasProfilePhoto
+        }
+        promotionHint={
+          verificationStatus !== "approved"
+            ? "Disponible con tu perfil aprobado"
+            : !hasProfilePhoto
+              ? "Agrega tu foto principal para promocionar"
+              : promotionActive
+                ? "Extender tu promoción"
+                : "Destaca tu perfil"
+        }
+        onPromote={() => {
+          setPromotionError("");
+          setShowPromotionModal(true);
+        }}
+        onInvite={() => setShowInviteModal(true)}
+        paused={profilePaused}
+        pauseDisabled={updatingPause || verificationStatus !== "approved"}
+        onPause={() => setShowPauseModal(true)}
+      >
+
+        {editMode && (
+          <form className={styles.profileForm} id="datos-publicos" onSubmit={saveProfile}>
+            <h2>Datos públicos</h2>
+            <fieldset disabled={saving}>
+              <ProfileFields group="all" details={profileDraft} onChange={updateDraft} />
+            </fieldset>
+            {onboardingError && <p role="alert" className={styles.formError}>{onboardingError}</p>}
+            <div className={styles.formActions}>
+              <button className={styles.secondaryButton} type="button" disabled={saving} onClick={() => setEditMode(false)}>
+                Cancelar
+              </button>
+              <button className={styles.primaryButton} type="submit" disabled={saving}>
+                {saving ? "Guardando…" : "Guardar cambios"}
+              </button>
+            </div>
+          </form>
+        )}
+      </ProfileOverview>
+    </section>
+  );
 
   return (
     <div
@@ -2772,6 +2406,7 @@ export default function PerfilPrestador() {
       >
         {(message || error) && (
           <div
+            role={error ? "alert" : "status"}
             className={`mb-4 rounded-md border px-4 py-3 text-sm ${
               error
                 ? "border-rose-500/30 bg-rose-500/10 text-rose-100"
@@ -2782,387 +2417,43 @@ export default function PerfilPrestador() {
           </div>
         )}
 
-        <section id="estado-perfil" className="scroll-mt-24">
-          <ProfileOverview
-            name={name}
-            photoUrl={photoUrl}
-            location={profileLocationLabel}
-            price={profilePriceLabel}
-            uploadingPhoto={uploadingProfile}
-            editMode={editMode}
-            onPhotoChange={handleProfilePhoto}
-            onPhotoOpen={() => openExpanded(0)}
-            onEdit={() => {
-              setEditMode((value) => !value);
-              if (!editMode) scrollToProfileSection("datos-publicos");
-            }}
-            status={profileIndicatorText}
-            statusDetail={profileIndicatorLabel}
-            statusTone={profileIndicatorTone}
-            subscription={subscriptionLabel}
-            subscriptionOk={subscriptionIsOk}
-            onRecharge={openRechargeBalanceModal}
-            views={profileViews.toLocaleString("es-CO")}
-            income={`$${privateContentIncome.toLocaleString("es-CO")}`}
-            badge={
-              effectiveVerificationBadge && (
-                <span className={styles.badge}>
-                  <VerificationGem
-                    badge={effectiveVerificationBadge}
-                    className={
-                      effectiveVerificationBadge === "gold"
-                        ? "text-amber-200"
-                        : effectiveVerificationBadge === "bronze"
-                          ? "text-[#d79263]"
-                          : "text-slate-100"
-                    }
-                  />
-                  Nivel {effectiveBadgeLabel}
-                </span>
-              )
-            }
-            verificationLabel={
-              requestingBadgeVerification
-                ? "Procesando…"
-                : badgeVerificationStatus === "pending"
-                  ? "Nivel en revisión"
-                  : effectiveVerificationBadge
-                    ? canUpgradeVerification
-                      ? "Subir de nivel"
-                      : `Nivel ${effectiveBadgeLabel}`
-                    : "Verificar perfil"
-            }
-            verificationDisabled={
-              requestingBadgeVerification ||
-              badgeVerificationStatus === "pending" ||
-              (!!effectiveVerificationBadge && !canUpgradeVerification)
-            }
-            onVerification={openVerificationRequest}
-            promotionActive={promotionActive}
-            promotionDisabled={
-              buyingPromotion || verificationStatus !== "approved" || !hasProfilePhoto
-            }
-            promotionHint={
-              verificationStatus !== "approved"
-                ? "Disponible con tu perfil aprobado"
-                : !hasProfilePhoto
-                  ? "Agrega tu foto principal para promocionar"
-                  : promotionActive
-                    ? "Extender tu promoción"
-                    : "Destaca tu perfil"
-            }
-            onPromote={() => {
-              setPromotionError("");
-              setShowPromotionModal(true);
-            }}
-            onInvite={() => setShowInviteModal(true)}
-            paused={profilePaused}
-            pauseDisabled={updatingPause || verificationStatus !== "approved"}
-            onPause={() => setShowPauseModal(true)}
-          >
-            <div
-              className={
-                editMode ? "border-t border-white/[0.08] p-4 sm:p-6" : undefined
+        <div className={styles.pageHeading}>
+          <h1>Mi perfil</h1>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={saving}
+            aria-expanded={editMode}
+            aria-controls={editMode ? "datos-publicos" : undefined}
+            onClick={() => {
+              if (!editMode) {
+                setProfileDraft(profileDetails);
+                setOnboardingError("");
               }
-            >
-              {editMode && (
-                <div className="rounded-lg border border-white/[0.08] bg-black/25 p-2">
-                  <button
-                    type="button"
-                    onClick={saveProfile}
-                    disabled={saving}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[180px]"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-4 w-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
-                      <path d="M17 21v-8H7v8" />
-                      <path d="M7 3v5h8" />
-                    </svg>
-                    {saving ? "Guardando..." : "Guardar cambios"}
-                  </button>
-                </div>
-              )}
-
-              {editMode && (
-                <div
-                  id="datos-publicos"
-                  className="mt-3 scroll-mt-24 rounded-lg border border-white/[0.08] bg-black/25 p-3"
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="name"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        Nombre público
-                      </label>
-                      {editMode ? (
-                        <input
-                          id="name"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          className={fieldBaseClass}
-                          placeholder="Tu nombre o nombre artístico"
-                        />
-                      ) : (
-                        <p className={readOnlyFieldClass}>
-                          {name || "Sin completar"}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="department"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        Departamento
-                      </label>
-                      {editMode ? (
-                        <select
-                          id="department"
-                          value={department}
-                          onChange={(e) => {
-                            setDepartment(e.target.value);
-                            setCity("");
-                            setZone("");
-                          }}
-                          className={fieldBaseClass}
-                        >
-                          <option value="">Selecciona</option>
-                          {colombia.departments.map((item) => (
-                            <option key={item.name} value={item.name}>
-                              {item.name}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <p className={readOnlyFieldClass}>
-                          {department || "Sin completar"}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="city"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        Ciudad
-                      </label>
-                      {editMode ? (
-                        <select
-                          id="city"
-                          value={city}
-                          onChange={(e) => {
-                            setCity(e.target.value);
-                            setZone("");
-                          }}
-                          disabled={!department}
-                          className={`${fieldBaseClass} disabled:cursor-not-allowed disabled:opacity-50`}
-                        >
-                          <option value="">Selecciona</option>
-                          {cities.map((item) => (
-                            <option key={item} value={item}>
-                              {item}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <p className={readOnlyFieldClass}>
-                          {city || "Sin completar"}
-                        </p>
-                      )}
-                    </div>
-
-                    {zoneOptions.length > 0 && (
-                      <div>
-                        <label
-                          htmlFor="zone"
-                          className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                        >
-                          Zona
-                        </label>
-                        <select
-                          id="zone"
-                          value={zone}
-                          onChange={(e) => setZone(e.target.value)}
-                          className={fieldBaseClass}
-                        >
-                          <option value="">Selecciona</option>
-                          {zoneOptions.map((item) => (
-                            <option key={item} value={item}>
-                              {item}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    <div>
-                      <label
-                        htmlFor="price"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        Precio base
-                      </label>
-                      {editMode ? (
-                        <div className="flex items-center rounded-lg border border-white/10 bg-[#09090a] px-3 transition focus-within:border-blue-400/70 focus-within:ring-2 focus-within:ring-blue-500/15">
-                          <span className="text-neutral-500">$</span>
-                          <input
-                            id="price"
-                            type="number"
-                            min={0}
-                            step={10000}
-                            value={price}
-                            onChange={(e) => setPrice(e.target.value)}
-                            className="w-full bg-transparent px-2 py-2 text-[13px] outline-none"
-                            placeholder="50000"
-                          />
-                          <span className="text-sm text-neutral-500">COP</span>
-                        </div>
-                      ) : (
-                        <p className={readOnlyFieldClass}>
-                          {price
-                            ? `$${Number(price).toLocaleString("es-CO")}`
-                            : "Sin completar"}
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="whatsapp"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        WhatsApp
-                      </label>
-                      {editMode ? (
-                        <div className="flex items-center rounded-lg border border-white/10 bg-[#09090a] px-3 transition focus-within:border-emerald-400/70 focus-within:ring-2 focus-within:ring-emerald-500/15">
-                          <span className="text-sm font-semibold text-emerald-300">
-                            WA
-                          </span>
-                          <input
-                            id="whatsapp"
-                            type="tel"
-                            value={whatsapp}
-                            onChange={(e) => setWhatsapp(e.target.value)}
-                            className="w-full bg-transparent px-2 py-2 text-[13px] outline-none placeholder:text-neutral-600"
-                            placeholder="3001234567"
-                          />
-                        </div>
-                      ) : (
-                        <p className={readOnlyFieldClass}>
-                          {whatsapp || "Sin completar"}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label
-                        htmlFor="description"
-                        className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500"
-                      >
-                        Descripción
-                      </label>
-                      {editMode ? (
-                        <textarea
-                          id="description"
-                          value={description}
-                          onChange={(e) => setDescription(e.target.value)}
-                          rows={4}
-                          className={`${fieldBaseClass} resize-none leading-6`}
-                          placeholder="Cuenta qué servicios ofreces y qué pueden esperar los clientes."
-                        />
-                      ) : (
-                        <p className="min-h-20 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 py-2 text-sm leading-6 text-neutral-300 lg:min-h-0">
-                          {description || "Sin descripción"}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </ProfileOverview>
-        </section>
-
-        {profileReadiness < onboardingSteps.length && (
-          <section className={styles.progress} aria-label="Progreso del perfil">
-            <button
-              type="button"
-              className={styles.progressToggle}
-              onClick={() => setShowQuickGuide((value) => !value)}
-              aria-expanded={showQuickGuide}
-              aria-controls="profile-steps"
-            >
-              <span className={styles.progressSymbol}>
-                <ProfileIcon name="shield" />
-              </span>
-              <span className={styles.progressTitle}>
-                Completa tu perfil{" "}
-                <small>
-                  {profileReadiness} de {onboardingSteps.length} pasos
-                </small>
-              </span>
-              <span className={styles.progressRight}>
-                <span className={styles.progressTrack} aria-hidden="true">
-                  {onboardingSteps.map((step) => (
-                    <i
-                      key={step.label}
-                      className={step.done ? styles.stepComplete : undefined}
-                    />
-                  ))}
-                </span>
-                <span>{showQuickGuide ? "Ocultar" : "Ver pasos"}</span>
-                <ProfileIcon
-                  name="chevron"
-                  className={showQuickGuide ? styles.expandedChevron : undefined}
-                />
-              </span>
-            </button>
-            {showQuickGuide && (
-              <div id="profile-steps" className={styles.steps}>
-                {onboardingSteps.map((step, index) => (
-                  <button
-                    key={step.label}
-                    type="button"
-                    className={styles.step}
-                    disabled={step.done}
-                    onClick={() => handleOnboardingAction(step.action)}
-                    title={step.description}
-                  >
-                    <span className={styles.stepNumber}>
-                      {step.done ? <ProfileIcon name="check" /> : index + 1}
-                    </span>
-                    <span>
-                      <strong>{step.label}</strong>
-                      <small>
-                        {step.done
-                          ? "Listo"
-                          : step.action === "verification" &&
-                              verificationStatus === "pending"
-                            ? "Solicitar revisión"
-                            : step.action === "status"
-                              ? "Ver estado"
-                              : "Completar"}
-                      </small>
-                    </span>
-                    {!step.done && <ProfileIcon name="arrow" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+              setEditMode(!editMode);
+              if (!editMode) {
+                requestAnimationFrame(() => {
+                  document.getElementById("datos-publicos")?.scrollIntoView({ block: "start" });
+                });
+              }
+            }}
+          >
+            <ProfileIcon name={editMode ? "close" : "edit"} />
+            {editMode ? "Cerrar edición" : "Editar perfil"}
+          </button>
+        </div>
+        {!visiblePublicly && (
+          <ProfileLaunch
+            phase={launchPhase}
+            approved={profileApproved}
+            canRequestVerification={canRequestVerification}
+            onVerify={openVerificationRequest}
+            onPlan={openRechargeBalanceModal}
+            onResume={() => setShowPauseModal(true)}
+          />
         )}
+
+        {(!prioritizeGallery || editMode) && profileOverview}
 
         <input
           ref={publicUploadRef}
@@ -3238,26 +2529,14 @@ export default function PerfilPrestador() {
               </button>
             )
           }
-          dailyVideoDisabled={
-            uploadingDailyVideo ||
-            verificationStatus !== "approved" ||
-            !hasProfilePhoto
-          }
-          dailyVideoActive={dailyVideoActive}
+          dailyVideoActive={dailyVideoActive && Boolean(dailyVideoUrl)}
           dailyVideoUploading={uploadingDailyVideo}
-          dailyVideoHint={
-            verificationStatus !== "approved" || !hasProfilePhoto
-              ? "Disponible con tu perfil aprobado y tu foto principal."
-              : dailyVideoActive
-                ? "Tu video está destacado durante 4 horas."
-                : dailyVideoRewardEligible
-                  ? `Destácate por 4 horas · Bono de $${DAILY_VIDEO_REWARD_AMOUNT.toLocaleString("es-CO")}`
-                  : "Destácate por 4 horas · Bono desde nivel Bronce."
-          }
+          dailyVideoRequirement={dailyVideoRequirement}
           onDailyVideo={() => {
             setDailyVideoUploadError("");
             setShowDailyVideoUploadModal(true);
           }}
+          onViewDailyVideo={() => setShowDailyVideoModal(true)}
           onPublicUpload={() => publicUploadRef.current?.click()}
           onPrivateUpload={() => privateUploadRef.current?.click()}
           uploading={uploadingMedia}
@@ -3278,39 +2557,9 @@ export default function PerfilPrestador() {
 
           {filteredUploads.length === 0 && filteredMedia.length === 0 ? (
             <div className={styles.empty}>
-              <div className={styles.emptyArtwork} aria-hidden="true">
-                <span>
-                  <ProfileIcon
-                    name={galleryFilter === "private" ? "lock" : "image"}
-                  />
-                </span>
-              </div>
-              <h3>
-                {galleryFilter === "all"
-                  ? "Tu galería empieza aquí"
-                  : galleryFilter === "private"
-                    ? "Tu espacio de contenido exclusivo"
-                    : "Muestra lo mejor de ti"}
-              </h3>
-              <p>
-                {galleryFilter === "private"
-                  ? "Comparte contenido exclusivo y elige tu precio."
-                  : "Agrega fotos o videos para que conozcan tu perfil."}
-              </p>
-              <button
-                type="button"
-                disabled={uploadingMedia}
-                onClick={() =>
-                  galleryFilter === "private"
-                    ? privateUploadRef.current?.click()
-                    : publicUploadRef.current?.click()
-                }
-              >
-                <ProfileIcon name="plus" />
-                {galleryFilter === "private"
-                  ? "Subir contenido privado"
-                  : "Agregar fotos o videos"}
-              </button>
+              <ProfileIcon name={galleryFilter === "private" ? "lock" : "image"} />
+              <p>{galleryFilter === "all" ? "Tu galería aún está vacía." :
+                galleryFilter === "private" ? "Aún no tienes contenido privado." : "Aún no tienes contenido público."}</p>
             </div>
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -3338,6 +2587,7 @@ export default function PerfilPrestador() {
             </div>
           )}
         </GalleryPanel>
+        {prioritizeGallery && !editMode && profileOverview}
       </main>
 
       {showInviteModal && (
@@ -3550,13 +2800,13 @@ export default function PerfilPrestador() {
           >
             <div className="border-b border-white/[0.08] bg-[radial-gradient(circle_at_top_left,rgba(14,165,233,0.18),transparent_42%),#111113] p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-200">
-                Video del dia
+                Video del día
               </p>
               <h3 className="mt-2 text-xl font-semibold text-white">
                 Publica y gana visibilidad
               </h3>
               <p className="mt-2 text-sm leading-6 text-neutral-400">
-                El video aparecerá destacado durante 4 horas. Máximo{" "}
+                El video aparecerá destacado durante {DAILY_VIDEO_DURATION_HOURS} horas. Máximo{" "}
                 {DAILY_VIDEO_MAX_SECONDS} segundos y {DAILY_VIDEO_MAX_UPLOAD_MB} MB.
               </p>
               <p className="mt-1 text-xs text-neutral-400">{DAILY_VIDEO_FORMAT_LABEL}</p>
@@ -3582,12 +2832,12 @@ export default function PerfilPrestador() {
                 <p className="mt-2 text-2xl font-semibold text-white">
                   {dailyVideoRewardEligible
                     ? `+$${DAILY_VIDEO_REWARD_AMOUNT.toLocaleString("es-CO")}`
-                    : "Desde nivel bronce"}
+                    : "Desde nivel Plata"}
                 </p>
                 <p className="mt-2 text-xs leading-5 text-neutral-300">
                   {dailyVideoRewardEligible
-                    ? "Se paga solo por el primer video que publiques cada dia. Puedes subir o reemplazar mas videos hoy, pero no generan otro bono."
-                    : "Puedes publicar video del dia, pero el bono de saldo solo se paga a perfiles con verificacion bronce o superior."}
+                    ? "Recibes el bono en tu saldo una vez al día al publicar."
+                    : "Completa la verificación de nivel Plata para recibir el bono."}
                 </p>
               </div>
 
@@ -3673,17 +2923,14 @@ export default function PerfilPrestador() {
               Contenido privado
             </h3>
             <p className="mt-2 text-sm text-neutral-400">
-              Define qué hay detrás y cuánto deberá pagar el cliente para
-              desbloquearlo.
+              Quien visite tu perfil verá el precio y la descripción antes de pagar para desbloquear el archivo.
             </p>
             {pendingFiles.some(
               (file) =>
                 getUploadMediaType(inferUploadContentType(file)) === "video"
             ) && (
               <div className="mt-4 rounded-md border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-100">
-                Los primeros 3 minutos de video estan incluidos. Si alguno de
-                estos videos supera tu tiempo disponible, deberas comprar
-                tiempo extra para poder subirlo.
+                Te quedan {formatVideoTime(Math.max(0, videoSecondsLimit - videoSecondsUsed))} min de video en la galería.
               </div>
             )}
 
@@ -3745,13 +2992,14 @@ export default function PerfilPrestador() {
 
             <div className="mt-4">
               <p className="mb-2 text-sm font-medium text-neutral-300">
-                Precio
+                Precio por archivo
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {privatePriceOptions.map((amount) => (
                   <button
                     key={amount}
                     type="button"
+                    aria-pressed={Number(contentPrice) === amount}
                     onClick={() => setContentPrice(String(amount))}
                     className={`rounded-md border px-3 py-3 text-sm font-semibold transition ${
                       Number(contentPrice) === amount
@@ -3795,31 +3043,34 @@ export default function PerfilPrestador() {
       )}
 
       {showVerificationModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/85 px-3 py-4 backdrop-blur-sm sm:items-center sm:px-4 sm:py-6"
-          onClick={() => {
-            if (!requestingBadgeVerification) {
+        <dialog
+          ref={verificationDialogRef}
+          className={`${styles.dashboard} ${styles.verificationDialog}`}
+          aria-labelledby="verification-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!requestingBadgeVerification) closeVerificationModal();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !requestingBadgeVerification) {
               closeVerificationModal();
             }
           }}
         >
           <div
-            className="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#101012] shadow-2xl shadow-black/50"
-            onClick={(e) => e.stopPropagation()}
+            className={styles.verificationBody}
           >
             <div className="border-b border-white/[0.08] px-4 py-4 sm:px-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-                Verificacion BelaClub
-              </p>
-              <h3 className="mt-1 text-lg font-semibold text-white">
+              <span className={styles.contentIcon}><ProfileIcon name="shield" /></span>
+              <h2 id="verification-title" className="mt-3 text-xl font-semibold text-white">
                 {currentVerificationLevel > 0
-                  ? "Subir nivel"
-                  : "Solicitar verificacion"}
-              </h3>
+                  ? "Sube de nivel"
+                  : "Solicita tu verificación"}
+              </h2>
               <p className="mt-1 text-sm leading-5 text-neutral-400">
                 {currentVerificationLevel > 0
-                  ? `Nivel actual: ${effectiveBadgeLabel}. Elige un nivel superior para enviar una nueva solicitud.`
-                  : "Elige el nivel que quieres solicitar. Lo revisaremos desde el panel de control."}
+                  ? `Tienes nivel ${effectiveBadgeLabel}. Elige el nivel que deseas solicitar.`
+                  : "Elige un nivel. El equipo de BelaClub revisará la solicitud que envíes."}
               </p>
             </div>
 
@@ -3830,50 +3081,35 @@ export default function PerfilPrestador() {
                     key={option.level}
                     type="button"
                     disabled={requestingBadgeVerification}
+                    aria-pressed={selectedVerificationLevel === option.level}
                     onClick={() => {
                       setSelectedVerificationLevel(option.level);
                       setVerificationFile(null);
+                      setError("");
                       clearVerificationUploadProgress();
-                      if (option.level === 1 || option.level === 2) {
-                        scrollToVerificationFileArea();
-                      }
                     }}
-                    className={`rounded-lg border p-3 text-left transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 ${
-                      selectedVerificationLevel === option.level
-                        ? "border-emerald-300/50 bg-emerald-300/10 text-white shadow-lg shadow-emerald-950/25"
-                        : "border-white/[0.08] bg-white/[0.03] text-neutral-300 hover:bg-white/[0.07]"
-                    }`}
+                    className={styles.levelOption}
                   >
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
-                      Nivel {option.level}
-                    </span>
-                    <span className="mt-1 block text-base font-semibold">
-                      {option.title}
-                    </span>
-                    <span className="mt-1.5 block text-xs leading-5 text-neutral-400">
-                      {option.text}
-                    </span>
+                    <VerificationGem badge={option.badge} className="text-rose-200" />
+                    <span><strong>{option.title}</strong><small>{option.text}</small></span>
                   </button>
                 ))}
               </div>
 
               {(selectedVerificationLevel === 1 ||
                 selectedVerificationLevel === 2) && (
-                <div className="mt-4 rounded-lg border border-amber-300/20 bg-amber-300/10 p-3 text-xs leading-5 text-amber-50">
-                  {selectedVerificationLevel === 1 ? (
-                    <>
-                      Sube una foto sosteniendo un papel que diga BelaClub y la
-                      fecha del dia. Debe verse con claridad tu rostro y cuerpo
-                      completo para verificar la veracidad del perfil.
-                    </>
-                  ) : (
-                    <>
-                      Sube un video sosteniendo un papel que diga BelaClub y la
-                      fecha del dia, y di: soy parte de BelaClub. Debe verse con
-                      claridad tu rostro y cuerpo completo para verificar la
-                      veracidad del perfil.
-                    </>
-                  )}
+                <div className={styles.verificationInstructions}>
+                  <p>Para nivel {selectedVerificationLevel === 1 ? "Bronce" : "Plata"}</p>
+                  <ul>
+                    <li>Muestra tu rostro y cuerpo completo.</li>
+                    <li>Sostén un papel que diga «BelaClub» y tenga la fecha de hoy.</li>
+                    {selectedVerificationLevel === 2 && <li>Di en el video «Soy parte de BelaClub».</li>}
+                  </ul>
+                </div>
+              )}
+              {selectedVerificationLevel >= 3 && (
+                <div className={styles.verificationInstructions}>
+                  Envía la solicitud para iniciar la {selectedVerificationLevel === 3 ? "verificación presencial" : "verificación por servicio"}.
                 </div>
               )}
 
@@ -3902,13 +3138,13 @@ export default function PerfilPrestador() {
                       {verificationFile
                         ? "Archivo seleccionado"
                         : selectedVerificationLevel === 1
-                          ? "Subir foto de verificacion"
-                          : "Subir video de verificacion"}
+                          ? "Elegir foto de verificación"
+                          : "Elegir video de verificación"}
                     </span>
                     <span className="mt-1 max-w-full break-words text-xs leading-5 text-neutral-400">
                       {verificationFile
                         ? verificationFile.name
-                        : "Toca aqui para elegir desde tu galeria o camara."}
+                        : "Selecciona el archivo de tu solicitud."}
                     </span>
                     <input
                       type="file"
@@ -4001,6 +3237,7 @@ export default function PerfilPrestador() {
                   )}
                 </div>
               )}
+              {error && <p role="alert" className={styles.formError}>{error}</p>}
             </div>
 
             <div className="grid grid-cols-2 gap-3 border-t border-white/[0.08] bg-[#101012] px-4 py-4 sm:px-6">
@@ -4016,15 +3253,15 @@ export default function PerfilPrestador() {
               </button>
               <button
                 type="button"
-                className="rounded-md bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+                className={styles.primaryButton}
                 disabled={requestingBadgeVerification}
                 onClick={() => void requestBadgeVerification()}
               >
-                {requestingBadgeVerification ? "Enviando..." : "Enviar solicitud"}
+                {requestingBadgeVerification ? "Enviando…" : "Enviar solicitud"}
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
         )}
 
         {showDailyVideoModal && dailyVideoUrl && (

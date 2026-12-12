@@ -57,6 +57,7 @@ service cloud.firestore {
         "badgeVerificationStatus",
         "badgeVerificationLevel",
         "badgeVerificationVideoUrl",
+        "badgeVerificationEvidenceType",
         "badgeVerificationRequestedAt"
       ];
     }
@@ -66,20 +67,63 @@ service cloud.firestore {
         .hasOnly(safeUserUpdateKeys());
     }
 
+    function publishingFirstProfilePhoto() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["photoUrl", "profileUpdatedAt", "profileVisible"])
+        && resource.data.role == "prestador"
+        && resource.data.verificationStatus == "approved"
+        && resource.data.profileVisible == false
+        && resource.data.get("blocked", false) == false
+        && resource.data.get("profilePaused", false) == false
+        && resource.data.get("photoUrl", null) in [null, ""]
+        && (
+          resource.data.get("subscriptionManualOverride", false) == true
+          || resource.data.get("subscriptionStatus", null) == "admin_override"
+          || (
+            resource.data.get("subscriptionStatus", null) == "active"
+            && resource.data.get("subscriptionNextChargeAt", request.time) is timestamp
+            && resource.data.get("subscriptionNextChargeAt", request.time) > request.time
+          )
+        )
+        && request.resource.data.profileVisible == true
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.matches("https://.+");
+    }
+
+    function validBadgeEvidence() {
+      let level = request.resource.data.badgeVerificationLevel;
+      let evidenceType = request.resource.data.get("badgeVerificationEvidenceType", null);
+      let evidenceUrl = request.resource.data.get("badgeVerificationVideoUrl", null);
+      return (
+        (level == 1 && evidenceType == "photo" || level == 2 && evidenceType == "video")
+        && evidenceUrl is string
+        && evidenceUrl.matches("https://.+")
+      ) || (level in [3, 4] && evidenceType == null && evidenceUrl == null);
+    }
+
     function validBadgeRequestUpdate() {
+      let previousBadge = resource.data.get("verificationBadge", null);
       return !request.resource.data.diff(resource.data).affectedKeys()
         .hasAny([
           "badgeVerificationStatus",
           "badgeVerificationLevel",
           "badgeVerificationVideoUrl",
+          "badgeVerificationEvidenceType",
           "badgeVerificationRequestedAt"
         ])
         ||
         (
           resource.data.role == "prestador"
-          && resource.data.verificationBadge == null
+          && resource.data.get("badgeVerificationStatus", "none") != "pending"
           && request.resource.data.badgeVerificationStatus == "pending"
-          && request.resource.data.badgeVerificationLevel in [1, 2, 3, 4]
+          && request.resource.data.badgeVerificationRequestedAt == request.time
+          && (
+            previousBadge == null && request.resource.data.badgeVerificationLevel in [1, 2, 3, 4]
+            || previousBadge == "bronze" && request.resource.data.badgeVerificationLevel in [2, 3, 4]
+            || previousBadge == "silver" && request.resource.data.badgeVerificationLevel in [3, 4]
+            || previousBadge == "gold" && request.resource.data.badgeVerificationLevel == 4
+          )
+          && validBadgeEvidence()
         );
     }
 
@@ -103,20 +147,9 @@ service cloud.firestore {
       allow list: if false;
 
       allow update: if isOwner(uid)
-        && onlySafeUserFieldsChanged()
+        && (onlySafeUserFieldsChanged() || publishingFirstProfilePhoto())
         && validBadgeRequestUpdate()
-        && validVerificationPhotoUpdate()
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.balance == resource.data.balance
-        && request.resource.data.blocked == resource.data.blocked
-        && request.resource.data.isVerified == resource.data.isVerified
-        && request.resource.data.profileVisible == resource.data.profileVisible
-        && request.resource.data.verificationStatus == resource.data.verificationStatus
-        && request.resource.data.verificationBadge == resource.data.verificationBadge
-        && request.resource.data.rating == resource.data.rating
-        && request.resource.data.media == resource.data.media
-        && request.resource.data.videoSecondsExtra == resource.data.videoSecondsExtra
-        && request.resource.data.purchasedContent == resource.data.purchasedContent;
+        && validVerificationPhotoUpdate();
 
       allow delete: if false;
     }

@@ -127,10 +127,10 @@ export async function POST(request: Request) {
         tx.set(adminDb.collection("notifications").doc(), {
           userId: decoded.uid,
           type: "daily_video_reward",
-          title: "Bono por video del dia",
+          title: "Bono por video del día",
           message: `Recibiste $${DAILY_VIDEO_REWARD_AMOUNT.toLocaleString(
             "es-CO"
-          )} por publicar tu primer video del dia.`,
+          )} por publicar tu video del día.`,
           amount: DAILY_VIDEO_REWARD_AMOUNT,
           read: false,
           createdAt: adminFieldValue.serverTimestamp(),

@@ -20,7 +20,12 @@ const setup = ({ beforeTransaction = () => {} } = {}) => {
   const writes = [];
   const discarded = [];
   let rewardExists = false;
-  const profile = { role: "prestador", verificationStatus: "approved", profileVisible: true };
+  const profile = {
+    role: "prestador",
+    verificationStatus: "approved",
+    profileVisible: true,
+    verificationBadge: "silver",
+  };
   const userRef = { id: "provider-1" };
   const mocks = {
     "@/lib/firebaseAdmin": {
@@ -51,7 +56,6 @@ const setup = ({ beforeTransaction = () => {} } = {}) => {
       authRouteError: () => ({ status: 401, message: "No autorizado" }),
     },
     "@/lib/ledger": { setLedgerEntry() {} },
-    "@/lib/providerPromotion": { getVerificationRank: () => 1 },
     "@/lib/providerSubscription": { isProviderSubscriptionPubliclyActive: () => true },
     "@/lib/publicProviders": { invalidatePublicProviderCache() {} },
     "@/lib/rateLimit": { getClientIp: () => "test", checkRateLimit: () => ({ allowed: true }) },
@@ -151,6 +155,7 @@ test("daily video uploads publish browser-ready MP4s and credit the bonus only o
     assert.equal(data.dailyVideo.duration, 2);
     assert.match(data.dailyVideo.url, /^https:\/\/cdn\.test\/users\/provider-1\/.*\.mp4$/);
     assert.ok(Math.abs(Date.parse(data.dailyVideo.expiresAt) - Date.now() - 4 * 60 * 60 * 1000) < 5000);
+    assert.equal(data.rewardEligible, true);
     assert.equal(data.rewardGranted, index === 0);
 
     const stored = app.uploads.at(-1);
@@ -167,6 +172,30 @@ test("daily video uploads publish browser-ready MP4s and credit the bonus only o
     if (format === "mov") assert.equal(video.color_transfer, "bt709");
   }
   assert.equal(app.writes.filter(({ ref }) => ref.collection === "dailyVideoRewards").length, 1);
+  const credits = app.writes.filter(({ ref, data }) => ref.id === "provider-1" && "balance" in data);
+  assert.deepEqual(credits.map(({ data }) => data.balance), [5000]);
+});
+
+test("Bronze can publish a daily video while a Silver request is pending without receiving the bonus", async (t) => {
+  const app = setup();
+  Object.assign(app.profile, {
+    verificationBadge: "bronze",
+    badgeVerificationStatus: "pending",
+    badgeVerificationLevel: 2,
+  });
+  const directory = await testDirectory(t);
+  const input = await makeVideo(directory, "bronze.mp4", ["-c:v", "libx264", "-preset", "ultrafast"]);
+  const response = await app.route.POST(uploadRequest("mp4", input));
+  const data = await response.json();
+
+  assert.equal(response.status, 200, JSON.stringify(data));
+  assert.equal(data.dailyVideo.duration, 2);
+  assert.equal(data.rewardEligible, false);
+  assert.equal(data.rewardGranted, false);
+  assert.equal(app.writes.length, 1);
+  assert.equal(app.writes[0].ref.id, "provider-1");
+  assert.equal(app.writes[0].data.dailyVideo.url, data.dailyVideo.url);
+  assert.equal("balance" in app.writes[0].data, false);
 });
 
 test("invalid, oversized and overlong clips leave the existing video and bonus untouched", async (t) => {

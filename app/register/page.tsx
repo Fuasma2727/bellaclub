@@ -7,12 +7,6 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 
-const providerSteps = [
-  "Crea tu cuenta sin enviar documentos en el registro.",
-  "Completa tu perfil y solicita una verificacion desde tu panel.",
-  "Tu perfil aparecera cuando una verificacion sea aprobada.",
-];
-
 export default function RegisterPage() {
   const router = useRouter();
 
@@ -96,33 +90,9 @@ export default function RegisterPage() {
               <span className="text-2xl font-semibold">BelaClub</span>
             </Link>
 
-            <p className="mb-4 text-sm font-medium text-blue-300">
-              Crea tu acceso a la red
-            </p>
             <h1 className="max-w-xl text-4xl font-semibold leading-tight xl:text-5xl">
-              Unete como catador o crea tu perfil de escort.
+              {role === "prestador" ? "Crea tu perfil en BelaClub" : "Únete a BelaClub"}
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-neutral-300">
-              Los catadores pueden explorar perfiles al instante. Las escorts
-              completan su perfil y solicitan verificacion antes de aparecer
-              publicamente.
-            </p>
-
-            <div className="mt-10 max-w-xl rounded-lg border border-white/10 bg-white/[0.04] p-5">
-              <p className="text-sm font-semibold text-white">
-                Verificacion de escorts
-              </p>
-              <div className="mt-4 space-y-3">
-                {providerSteps.map((step) => (
-                  <div key={step} className="flex gap-3">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400" />
-                    <p className="text-sm leading-6 text-neutral-300">
-                      {step}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
           </section>
 
           <section className="mx-auto w-full max-w-md">
@@ -142,15 +112,9 @@ export default function RegisterPage() {
 
             <div className="rounded-lg border border-white/10 bg-neutral-950 p-5 shadow-2xl shadow-blue-950/20 sm:p-8">
               <div className="mb-6 sm:mb-8">
-                <p className="mb-2 text-sm font-medium text-blue-300">
-                  Nuevo perfil
-                </p>
                 <h2 className="text-2xl font-semibold text-white sm:text-3xl">
-                  Crear cuenta
+                  {role === "prestador" ? "Crear cuenta de escort" : "Crear cuenta"}
                 </h2>
-                <p className="mt-2 text-sm text-neutral-400">
-                  Elige como quieres empezar dentro de BelaClub.
-                </p>
               </div>
 
               <form onSubmit={handleRegister} className="space-y-5">
@@ -161,6 +125,7 @@ export default function RegisterPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      aria-pressed={role === "cliente"}
                       onClick={() => setRole("cliente")}
                       className={`rounded-lg border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-400 ${
                         role === "cliente"
@@ -178,10 +143,11 @@ export default function RegisterPage() {
 
                     <button
                       type="button"
+                      aria-pressed={role === "prestador"}
                       onClick={() => setRole("prestador")}
                       className={`rounded-lg border px-4 py-3 text-left transition focus:outline-none focus:ring-2 focus:ring-blue-400 ${
                         role === "prestador"
-                          ? "border-blue-500 bg-blue-500/15 text-white"
+                          ? "border-rose-400 bg-rose-400/15 text-white"
                           : "border-zinc-700 bg-zinc-900 text-neutral-400 hover:border-zinc-500"
                       }`}
                     >
@@ -220,7 +186,7 @@ export default function RegisterPage() {
                     htmlFor="password"
                     className="mb-1.5 block text-sm font-medium text-neutral-300"
                   >
-                    Contrasena
+                    Contraseña
                   </label>
                   <input
                     id="password"
@@ -229,34 +195,20 @@ export default function RegisterPage() {
                     minLength={6}
                     autoComplete="new-password"
                     className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-white outline-none transition placeholder:text-zinc-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30"
-                    placeholder="Minimo 6 caracteres"
+                    placeholder="Mínimo 6 caracteres"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                   />
                 </div>
 
-                {role === "prestador" && (
-                  <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 p-4">
-                    <p className="text-sm font-semibold text-white">
-                      Verificacion despues del registro
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-neutral-300">
-                      Dentro de tu perfil podras solicitar verificacion bronce,
-                      plata, oro o diamante. Tu perfil se publicara cuando sea
-                      aprobada.
-                    </p>
-                  </div>
-                )}
-
                 {referralCode && role === "prestador" && (
                   <div className="rounded-lg border border-emerald-400/25 bg-emerald-400/10 p-4">
                     <p className="text-sm font-semibold text-emerald-100">
-                      Invitacion de prestador aplicada
+                      Invitación aplicada
                     </p>
                     <p className="mt-1 text-xs leading-5 text-neutral-300">
-                      Tu perfil quedara asociado a quien te invito. El bono se
-                      acredita solo si alcanzas minimo nivel bronce.
+                      La invitación genera un bono a partir del nivel Bronce.
                     </p>
                   </div>
                 )}
@@ -294,7 +246,7 @@ export default function RegisterPage() {
                       href="/terminos"
                       className="font-medium text-blue-300 hover:text-blue-200"
                     >
-                      terminos
+                      términos
                     </Link>
                     , la{" "}
                     <Link
@@ -317,19 +269,27 @@ export default function RegisterPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-lg bg-blue-600 py-3 font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 focus:ring-offset-neutral-950 disabled:cursor-not-allowed disabled:opacity-60"
+                  className={`w-full rounded-lg py-3 font-semibold transition focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-neutral-950 disabled:cursor-not-allowed disabled:opacity-60 ${role === "prestador"
+                    ? "bg-rose-400 text-[#210a10] hover:bg-rose-300 focus:ring-rose-400"
+                    : "bg-blue-600 text-white hover:bg-blue-500 focus:ring-blue-400"
+                  }`}
                 >
                   {loading ? "Creando cuenta..." : "Crear cuenta"}
                 </button>
+                {role === "prestador" && (
+                  <p className="text-center text-xs leading-5 text-neutral-400">
+                    Después del registro, completa tu perfil y solicita la verificación desde tu panel.
+                  </p>
+                )}
               </form>
 
               <p className="mt-6 text-center text-sm text-neutral-400">
-                Ya tienes cuenta?{" "}
+                ¿Ya tienes cuenta?{" "}
                 <Link
                   href="/login"
                   className="font-medium text-blue-300 hover:text-blue-200 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-400"
                 >
-                  Inicia sesion
+                  Inicia sesión
                 </Link>
               </p>
             </div>
