@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 
 export default async function PrepagosPage() {
   const pageUrl = absoluteSiteUrl("/prepagos");
-  const initialProviders = await getPublicProviderCards({ limit: 60 });
+  const initialProviders = await getPublicProviderCards();
   const cityLinks = targetSeoCities.map((city) => ({
     href: `/prepagos/${city.slug}`,
     label: `Prepagos en ${city.city}`,

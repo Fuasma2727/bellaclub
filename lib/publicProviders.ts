@@ -468,7 +468,6 @@ const sortProviders = (
 
 export async function getPublicProviderCards(options?: {
   citySlug?: string;
-  limit?: number;
   requireAvailable?: boolean;
 }) {
   const providers = await readPublicProviderCards();
@@ -485,12 +484,7 @@ export async function getPublicProviderCards(options?: {
         (provider) => citySlug(provider.city || "") === options.citySlug
       )
     : providers;
-  const limited =
-    options?.limit && options.limit > 0
-      ? filtered.slice(0, options.limit)
-      : filtered;
-
-  return limited.map((provider) => ({
+  return filtered.map((provider) => ({
     ...provider,
     media: withPrivateMediaPreviews(provider.id, provider.media || []),
   }));

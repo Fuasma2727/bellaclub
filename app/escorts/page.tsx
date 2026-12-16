@@ -45,7 +45,7 @@ export const metadata: Metadata = {
 
 export default async function EscortsPage() {
   const pageUrl = absoluteSiteUrl("/escorts");
-  const initialProviders = await getPublicProviderCards({ limit: 60 });
+  const initialProviders = await getPublicProviderCards();
   const cityLinks = targetSeoCities.map((city) => ({
     href: `/escorts/${city.slug}`,
     label: `Escorts en ${city.city}`,

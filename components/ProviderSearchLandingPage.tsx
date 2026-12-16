@@ -233,7 +233,7 @@ export default async function ProviderSearchLandingPage({
   const content = landingContentByRoute[routeKey] || defaultLandingContent;
   const pageTitle = content.metaTitle || route.baseTitle;
   const relatedSearchText = getRelatedProviderSearchText(routeKey);
-  const initialProviders = await getPublicProviderCards({ limit: 60 });
+  const initialProviders = await getPublicProviderCards();
   const pageUrl = `${siteUrl}/${route.segment}`;
   const cityLinks = targetSeoCities.map((city) => {
     const cityRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);

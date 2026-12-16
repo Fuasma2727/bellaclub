@@ -69,6 +69,12 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     },
   };
   const mocks = {
+    "@/app/prestadores/_components/CatadorSignupInvite": () => null,
+    "@/app/prestadores/page": () => null,
+    "@/components/JsonLd": () => null,
+    "@/components/SupportAdvisors": () => null,
+    "@/lib/supportAdvisors.server": { getPublicSupportAdvisors: async () => [] },
+    "./prestadores/PrestadoresClientPage": () => null,
     "fs/promises": {
       mkdir: async () => {},
       readFile: async () => {
@@ -97,7 +103,8 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     if (modules.has(file)) return modules.get(file).exports;
     if (!compiled.has(file)) {
       compiled.set(file, ts.transpileModule(readFileSync(path.join(root, file), "utf8"), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+        fileName: file,
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
       }).outputText);
     }
     const loadedModule = { exports: {} };
@@ -112,6 +119,7 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     return loadedModule.exports;
   };
   return {
+    page: (file, props) => load(file).default(props),
     providers: load("lib/publicProviders.ts"),
     api: load("app/api/providers/route.ts"),
     sitemap: load("app/sitemap.ts").default,
@@ -120,6 +128,24 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     advance: (ms) => { clock += ms; },
   };
 };
+
+test("national directories include public profiles beyond the old 60-profile limit", async () => {
+  const ids = Array.from({ length: 85 }, (_, index) => `provider-${index + 1}`);
+  const app = setup({ query: async () => snapshot(ids) });
+  const pages = [
+    ["app/page.tsx"],
+    ["app/escorts/page.tsx"],
+    ["app/prepagos/page.tsx"],
+    ["components/ProviderSearchLandingPage.tsx", { routeKey: "acompanantes" }],
+  ];
+
+  for (const [file, props] of pages) {
+    const page = await app.page(file, props);
+    const directory = page.props.children.find((child) => child?.props?.initialProviders);
+    assert.ok(directory, file);
+    assert.deepEqual(Array.from(directory.props.initialProviders, (provider) => provider.id), ids, file);
+  }
+});
 
 test("a cold timeout returns 503, shares the pending query, and recovers its late result", async () => {
   const pending = deferred();
