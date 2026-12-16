@@ -9,10 +9,7 @@ import {
   type ProviderCitySeo,
 } from "@/lib/providerCitySeo";
 import { getPhoneSeoValues } from "@/lib/providerPhoneSeo";
-import {
-  getProviderPhonePath,
-  getPublicProviderCards,
-} from "@/lib/publicProviders";
+import { getPublicProviderCards } from "@/lib/publicProviders";
 import {
   getCanonicalProviderSearchRoute,
   getCanonicalProviderSearchRoutes,
@@ -21,7 +18,7 @@ import {
   providerSearchRoutesByKey,
   type ProviderSearchRouteKey,
 } from "@/lib/providerSearchRoutes";
-import { siteUrl } from "@/lib/siteUrl";
+import { absoluteSiteUrl, siteUrl } from "@/lib/siteUrl";
 
 export const PROVIDER_SEARCH_REVALIDATE_SECONDS = 300;
 
@@ -335,17 +332,18 @@ export async function generateProviderCityMetadata(
   const title = `${route.title} en ${city.city}`;
   const description = buildCityMetaDescription(route, city, place);
   const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
+  const canonicalPath = `/${canonicalRoute.segment}/${city.slug}`;
 
   return {
     title: buildCityMetaTitle(route, city),
     description,
     alternates: {
-      canonical: `/${canonicalRoute.segment}/${city.slug}`,
+      canonical: canonicalPath,
     },
     openGraph: {
       title: `${title} | BelaClub`,
       description,
-      url: `/${route.segment}/${city.slug}`,
+      url: canonicalPath,
       siteName: "BelaClub",
       images: [
         {
@@ -383,7 +381,9 @@ export default async function ProviderCitySearchPage({
   const place = city.department
     ? `${city.city}, ${city.department}`
     : city.city;
-  const pageUrl = `${siteUrl}/${route.segment}/${city.slug}`;
+  const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
+  const nationalRoute = getCanonicalProviderSearchRoute(routeKey);
+  const pageUrl = absoluteSiteUrl(`/${canonicalRoute.segment}/${city.slug}`);
   const cityProviders = await getPublicProviderCards({ citySlug: city.slug });
   const relatedSearchText = getRelatedProviderSearchText(route.key);
   const faqs = buildCityFaqs(
@@ -464,8 +464,8 @@ export default async function ProviderCitySearchPage({
               {
                 "@type": "ListItem",
                 position: 2,
-                name: route.label,
-                item: `${siteUrl}/${route.segment}`,
+                name: nationalRoute.label,
+                item: absoluteSiteUrl(`/${nationalRoute.segment}`),
               },
               {
                 "@type": "ListItem",
@@ -483,7 +483,6 @@ export default async function ProviderCitySearchPage({
               .slice(0, 30)
               .map((provider, index) => {
                 const phoneSeo = getPhoneSeoValues(provider.whatsapp);
-                const phonePath = getProviderPhonePath(provider);
 
                 return {
                   "@type": "ListItem",
@@ -501,7 +500,6 @@ export default async function ProviderCitySearchPage({
                       undefined,
                     identifier: phoneSeo.canonicalDigits || undefined,
                     url: `${siteUrl}${provider.profilePath}`,
-                    sameAs: phonePath ? [`${siteUrl}${phonePath}`] : undefined,
                   },
                 };
               }),

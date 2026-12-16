@@ -155,7 +155,6 @@ export default async function EscortProfilePage({ params }: ProfilePageProps) {
               "@type": "Person",
               name,
               image: provider.photoUrl,
-              sameAs: phonePath ? [`${siteUrl}${phonePath}`] : undefined,
               telephone:
                 phoneSeo.formattedInternational ||
                 phoneSeo.raw ||

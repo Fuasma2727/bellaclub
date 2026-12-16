@@ -11,7 +11,7 @@ import {
   providerSearchRoutesByKey,
   type ProviderSearchRouteKey,
 } from "@/lib/providerSearchRoutes";
-import { siteUrl } from "@/lib/siteUrl";
+import { absoluteSiteUrl, siteUrl } from "@/lib/siteUrl";
 
 type LandingContent = {
   metaTitle?: string;
@@ -176,7 +176,7 @@ export async function generateProviderSearchLandingMetadata(
   routeKey: ProviderSearchRouteKey
 ): Promise<Metadata> {
   const route = providerSearchRoutesByKey[routeKey];
-  const canonicalRoute = getCanonicalProviderSearchRoute(routeKey);
+  const canonicalPath = `/${getCanonicalProviderSearchRoute(routeKey).segment}`;
   const content = landingContentByRoute[routeKey] || defaultLandingContent;
   const title = content.metaTitle || route.baseTitle;
   const description =
@@ -197,12 +197,12 @@ export async function generateProviderSearchLandingMetadata(
       "putas rionegro",
     ]),
     alternates: {
-      canonical: `/${canonicalRoute.segment}`,
+      canonical: canonicalPath,
     },
     openGraph: {
       title: `${title} | BelaClub`,
       description,
-      url: `/${route.segment}`,
+      url: canonicalPath,
       siteName: "BelaClub",
       images: [
         {
@@ -234,7 +234,8 @@ export default async function ProviderSearchLandingPage({
   const pageTitle = content.metaTitle || route.baseTitle;
   const relatedSearchText = getRelatedProviderSearchText(routeKey);
   const initialProviders = await getPublicProviderCards();
-  const pageUrl = `${siteUrl}/${route.segment}`;
+  const canonicalRoute = getCanonicalProviderSearchRoute(routeKey);
+  const pageUrl = absoluteSiteUrl(`/${canonicalRoute.segment}`);
   const cityLinks = targetSeoCities.map((city) => {
     const cityRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
     return {

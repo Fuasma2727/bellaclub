@@ -70,7 +70,9 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
   };
   const mocks = {
     "@/app/prestadores/_components/CatadorSignupInvite": () => null,
+    "@/app/prestadores/_components/ScreenProtection": () => null,
     "@/app/prestadores/page": () => null,
+    "@/components/header": () => null,
     "@/components/JsonLd": () => null,
     "@/components/SupportAdvisors": () => null,
     "@/lib/supportAdvisors.server": { getPublicSupportAdvisors: async () => [] },
@@ -119,6 +121,7 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     return loadedModule.exports;
   };
   return {
+    load,
     page: (file, props) => load(file).default(props),
     providers: load("lib/publicProviders.ts"),
     api: load("app/api/providers/route.ts"),
@@ -334,4 +337,58 @@ test("sitemap lists populated directories and complete profiles at their canonic
   for (const pathname of ["/masajistas", "/chicas/bogota", "/putas/bogota", "/escorts/bello", "/telefono/3005550100"]) {
     assert.equal(paths.has(pathname), false, pathname);
   }
+});
+
+test("national and city directory metadata identifies the same canonical URL", async () => {
+  const app = setup();
+  const landing = app.load("components/ProviderSearchLandingPage.tsx");
+  const cities = app.load("components/ProviderCitySearchPage.tsx");
+  const national = await landing.generateProviderSearchLandingMetadata("masajistas");
+  const nationalPage = await landing.default({ routeKey: "masajistas" });
+  assert.equal(national.alternates.canonical, "/escorts");
+  assert.equal(national.openGraph.url, "/escorts");
+  assert.equal(nationalPage.props.children[0].props.data.url, "https://belaclub.co/escorts");
+
+  for (const [routeKey, citySlug, canonicalPath, parentPath] of [
+    ["chicas", "bogota", "/escorts/bogota", "/escorts"],
+    ["prepagos", "bogota", "/prepagos/bogota", "/prepagos"],
+    ["putas", "rionegro", "/putas/rionegro", "/escorts"],
+  ]) {
+    const params = Promise.resolve({ citySlug });
+    const metadata = await cities.generateProviderCityMetadata(routeKey, { params });
+    const page = await cities.default({ routeKey, params });
+    const [collection, breadcrumb] = page.props.children[0].props.data;
+    assert.equal(metadata.alternates.canonical, canonicalPath);
+    assert.equal(metadata.openGraph.url, canonicalPath);
+    assert.equal(collection.url, `https://belaclub.co${canonicalPath}`);
+    assert.equal(breadcrumb.itemListElement[1].item, `https://belaclub.co${parentPath}`);
+    assert.equal(breadcrumb.itemListElement[2].item, collection.url);
+  }
+});
+
+test("phone lookup metadata points to the matching public profile", async () => {
+  const provider = {
+    role: "prestador",
+    name: "Perfil Bogotá",
+    city: "Bogotá",
+    whatsapp: "3005550100",
+    photoUrl: "https://example.com/photo.jpg",
+    profileVisible: true,
+    verificationStatus: "approved",
+  };
+  const app = setup({
+    documents: { bogota: provider },
+    query: async () => ({ docs: [{ id: "bogota", data: () => provider }] }),
+  });
+  const lookup = app.load("app/telefono/[phoneSlug]/page.tsx");
+  const params = Promise.resolve({ phoneSlug: provider.whatsapp });
+  const metadata = await lookup.generateMetadata({ params });
+  const page = await lookup.default({ params });
+  const [webpage, breadcrumb] = page.props.children[1].props.data;
+  const canonicalPath = "/escorts/bogota/perfil-bogota-3005550100--bogota";
+  assert.equal(metadata.alternates.canonical, canonicalPath);
+  assert.equal(metadata.openGraph.url, canonicalPath);
+  assert.equal(webpage.url, `https://belaclub.co${canonicalPath}`);
+  assert.equal(webpage.mainEntity.url, webpage.url);
+  assert.equal(breadcrumb.itemListElement[1].item, webpage.url);
 });

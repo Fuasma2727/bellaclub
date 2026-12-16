@@ -6,11 +6,9 @@ import Header from "@/components/header";
 import JsonLd from "@/components/JsonLd";
 import ScreenProtection from "@/app/prestadores/_components/ScreenProtection";
 import { getPhoneSeoValues } from "@/lib/providerPhoneSeo";
-import {
-  getProviderPhonePath,
-} from "@/lib/publicProviders";
+import { getProviderPhonePath } from "@/lib/publicProviders";
 import { resolvePublicPhoneRoute } from "@/lib/publicProfileRoute";
-import { siteUrl } from "@/lib/siteUrl";
+import { absoluteSiteUrl, siteUrl } from "@/lib/siteUrl";
 import {
   formatMoney,
   getWhatsAppMessage,
@@ -49,7 +47,6 @@ export async function generateMetadata({
   const phoneSeo = getPhoneSeoValues(provider.whatsapp);
   const name = provider.name?.trim() || "Escort verificada";
   const place = [provider.city, provider.department].filter(Boolean).join(", ");
-  const phonePath = getProviderPhonePath(provider);
   const phone = phoneSeo.canonicalDigits || phoneSeo.raw;
   const title = `${phone} WhatsApp - ${name}${place ? ` en ${place}` : ""}`;
   const description = `Consulta el perfil de ${name} asociado al WhatsApp ${phone}${place ? ` en ${place}` : ""}. Fotos publicas, ubicacion y contacto directo en BelaClub.`;
@@ -77,7 +74,7 @@ export async function generateMetadata({
     openGraph: {
       title: `${title} | BelaClub`,
       description,
-      url: phonePath || provider.profilePath,
+      url: provider.profilePath,
       siteName: "BelaClub",
       images: [
         {
@@ -116,8 +113,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
   const location = [provider.zone, provider.city, provider.department]
     .filter(Boolean)
     .join(", ");
-  const profileUrl = `${siteUrl}${provider.profilePath}`;
-  const pageUrl = `${siteUrl}${phonePath}`;
+  const profileUrl = absoluteSiteUrl(provider.profilePath);
   const whatsappUrl = getWhatsAppUrl(
     provider.whatsapp,
     getWhatsAppMessage(provider.name)
@@ -145,7 +141,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
             "@context": "https://schema.org",
             "@type": "WebPage",
             name: `${phoneSeo.canonicalDigits || phoneSeo.raw} - ${name}`,
-            url: pageUrl,
+            url: profileUrl,
             isPartOf: {
               "@type": "WebSite",
               name: "BelaClub",
@@ -161,7 +157,6 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
                 undefined,
               identifier: phoneSeo.canonicalDigits || undefined,
               url: profileUrl,
-              sameAs: [profileUrl],
               address: {
                 "@type": "PostalAddress",
                 addressLocality: provider.city || undefined,
@@ -184,7 +179,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
                 "@type": "ListItem",
                 position: 2,
                 name: `${phoneSeo.canonicalDigits || phoneSeo.raw}`,
-                item: pageUrl,
+                item: profileUrl,
               },
             ],
           },
