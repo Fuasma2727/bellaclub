@@ -6,6 +6,7 @@ import {
   targetSeoCities,
 } from "@/lib/providerCitySeo";
 import {
+  getProviderPhonePath,
   getProviderProfilePath,
   getPublicProviderCards,
 } from "@/lib/publicProviders";
@@ -39,12 +40,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const directoryModified = latestProviderModification(providers);
   const targetCitySlugs = new Set(targetSeoCities.map((city) => city.slug));
   const providersByCity = new Map<string, typeof providers>();
+  const phoneRoutes = new Map<string, MetadataRoute.Sitemap[number]>();
 
   for (const provider of providers) {
     const slug = citySlug(provider.city || "");
     const cityProviders = providersByCity.get(slug) ?? [];
     cityProviders.push(provider);
     providersByCity.set(slug, cityProviders);
+
+    const phonePath = getProviderPhonePath(provider);
+    if (phonePath && !phoneRoutes.has(phonePath)) {
+      phoneRoutes.set(phonePath, {
+        url: `${baseUrl}${phonePath}`,
+        lastModified: latestProviderModification([provider]),
+        changeFrequency: "weekly",
+      });
+    }
   }
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -109,5 +120,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           ? 0.84
           : 0.72,
   }));
-  return [...staticRoutes, ...searchCityRoutes, ...profileRoutes];
+  return [...staticRoutes, ...searchCityRoutes, ...profileRoutes, ...phoneRoutes.values()];
 }

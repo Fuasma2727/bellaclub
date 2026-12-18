@@ -319,22 +319,25 @@ test("sitemap uses recorded modification dates and omits unknown dates", async (
   assert.deepEqual(await app.sitemap(), entries);
 });
 
-test("sitemap lists populated directories and complete profiles at their canonical URLs", async () => {
+test("sitemap lists populated directories, profiles and distinct public phone URLs", async () => {
   const app = setup({ diskCache: {
     updatedAt: new Date().toISOString(),
     providers: [
-      { id: "bogota", name: "Perfil Bogotá", city: "Bogotá", whatsapp: "3005550100", media: [] },
+      { id: "bogota", name: "Perfil Bogotá", city: "Bogotá", whatsapp: "+57 300 555 0100", media: [] },
+      { id: "duplicate", name: "Perfil adicional", city: "Bogotá", whatsapp: "3005550100", media: [] },
       { id: "rionegro", name: "Perfil Rionegro", city: "Rionegro", media: [] },
     ],
   } });
-  const paths = new Set((await app.sitemap()).map(({ url }) => new URL(url).pathname));
+  const sitemapPaths = Array.from(await app.sitemap(), ({ url }) => new URL(url).pathname);
+  const paths = new Set(sitemapPaths);
 
   for (const pathname of ["/escorts/bogota", "/prepagos/bogota", "/putas/rionegro"]) {
     assert.ok(paths.has(pathname), pathname);
   }
   assert.ok([...paths].some((pathname) => pathname.endsWith("--bogota")));
+  assert.deepEqual(sitemapPaths.filter((pathname) => pathname.startsWith("/telefono/")), ["/telefono/3005550100"]);
 
-  for (const pathname of ["/masajistas", "/chicas/bogota", "/putas/bogota", "/escorts/bello", "/telefono/3005550100"]) {
+  for (const pathname of ["/masajistas", "/chicas/bogota", "/putas/bogota", "/escorts/bello"]) {
     assert.equal(paths.has(pathname), false, pathname);
   }
 });
@@ -366,7 +369,7 @@ test("national and city directory metadata identifies the same canonical URL", a
   }
 });
 
-test("phone lookup metadata points to the matching public profile", async () => {
+test("public phone lookup uses its own canonical URL and links to the matching profile", async () => {
   const provider = {
     role: "prestador",
     name: "Perfil Bogotá",
@@ -381,14 +384,37 @@ test("phone lookup metadata points to the matching public profile", async () => 
     query: async () => ({ docs: [{ id: "bogota", data: () => provider }] }),
   });
   const lookup = app.load("app/telefono/[phoneSlug]/page.tsx");
+  const routing = app.load("lib/publicProfileRoute.ts");
   const params = Promise.resolve({ phoneSlug: provider.whatsapp });
   const metadata = await lookup.generateMetadata({ params });
   const page = await lookup.default({ params });
   const [webpage, breadcrumb] = page.props.children[1].props.data;
-  const canonicalPath = "/escorts/bogota/perfil-bogota-3005550100--bogota";
+  const canonicalPath = "/telefono/3005550100";
+  const profilePath = "/escorts/bogota/perfil-bogota-3005550100--bogota";
   assert.equal(metadata.alternates.canonical, canonicalPath);
   assert.equal(metadata.openGraph.url, canonicalPath);
+  assert.match(metadata.title, /^3005550100 WhatsApp/);
   assert.equal(webpage.url, `https://belaclub.co${canonicalPath}`);
-  assert.equal(webpage.mainEntity.url, webpage.url);
+  assert.equal(webpage.mainEntity.url, `https://belaclub.co${profilePath}`);
   assert.equal(breadcrumb.itemListElement[1].item, webpage.url);
+  assert.equal(await routing.getPublicPhoneRedirectPath("/telefono/573005550100"), canonicalPath);
+  assert.equal(await routing.getPublicPhoneRedirectPath(canonicalPath), null);
+});
+
+test("an outdated phone lookup does not redirect to a changed or unpublished contact", async () => {
+  const publicData = {
+    ...snapshot().docs[0].data(),
+    whatsapp: "3005550100",
+  };
+  const documents = { changed: { ...publicData, whatsapp: "3005550101" }, hidden: { ...publicData, profileVisible: false } };
+  const app = setup({
+    documents,
+    query: async () => ({ docs: Object.keys(documents).map((id) => ({ id, data: () => publicData })) }),
+  });
+  const routing = app.load("lib/publicProfileRoute.ts");
+  const lookup = app.load("app/telefono/[phoneSlug]/page.tsx");
+  const params = Promise.resolve({ phoneSlug: "3005550100" });
+  assert.equal(await app.providers.getPublicProviderProfileByPhone("3005550100"), null);
+  assert.equal(await routing.getPublicPhoneRedirectPath("/telefono/573005550100"), null);
+  assert.equal((await lookup.generateMetadata({ params })).robots.index, false);
 });

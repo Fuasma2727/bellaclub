@@ -33,8 +33,9 @@ export async function generateMetadata({
 }: PhonePageProps): Promise<Metadata> {
   const { phoneSlug } = await params;
   const provider = await resolvePublicPhoneRoute(phoneSlug);
+  const phonePath = provider && getProviderPhonePath(provider);
 
-  if (!provider) {
+  if (!provider || !phonePath) {
     return {
       title: "Telefono no disponible",
       robots: {
@@ -49,7 +50,7 @@ export async function generateMetadata({
   const place = [provider.city, provider.department].filter(Boolean).join(", ");
   const phone = phoneSeo.canonicalDigits || phoneSeo.raw;
   const title = `${phone} WhatsApp - ${name}${place ? ` en ${place}` : ""}`;
-  const description = `Consulta el perfil de ${name} asociado al WhatsApp ${phone}${place ? ` en ${place}` : ""}. Fotos publicas, ubicacion y contacto directo en BelaClub.`;
+  const description = `Consulta el número de WhatsApp ${phone} publicado en el perfil de ${name}${place ? ` en ${place}` : ""} en BelaClub.`;
 
   return {
     title,
@@ -69,12 +70,12 @@ export async function generateMetadata({
       provider.city ? `${phoneSeo.canonicalDigits} ${provider.city}` : "",
     ].filter(Boolean),
     alternates: {
-      canonical: provider.profilePath,
+      canonical: phonePath,
     },
     openGraph: {
       title: `${title} | BelaClub`,
       description,
-      url: provider.profilePath,
+      url: phonePath,
       siteName: "BelaClub",
       images: [
         {
@@ -99,20 +100,20 @@ export async function generateMetadata({
 export default async function PhoneLookupPage({ params }: PhonePageProps) {
   const { phoneSlug } = await params;
   const provider = await resolvePublicPhoneRoute(phoneSlug);
+  const phonePath = provider && getProviderPhonePath(provider);
 
-  if (!provider) notFound();
+  if (!provider || !phonePath) notFound();
 
-  const phoneSeo = getPhoneSeoValues(provider.whatsapp);
-  const phonePath = getProviderPhonePath(provider);
-
-  if (phonePath && `/telefono/${phoneSlug}` !== phonePath) {
+  if (`/telefono/${phoneSlug}` !== phonePath) {
     permanentRedirect(phonePath);
   }
 
+  const phoneSeo = getPhoneSeoValues(provider.whatsapp);
   const name = provider.name?.trim() || "Escort verificada";
   const location = [provider.zone, provider.city, provider.department]
     .filter(Boolean)
     .join(", ");
+  const phoneUrl = absoluteSiteUrl(phonePath);
   const profileUrl = absoluteSiteUrl(provider.profilePath);
   const whatsappUrl = getWhatsAppUrl(
     provider.whatsapp,
@@ -141,7 +142,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
             "@context": "https://schema.org",
             "@type": "WebPage",
             name: `${phoneSeo.canonicalDigits || phoneSeo.raw} - ${name}`,
-            url: profileUrl,
+            url: phoneUrl,
             isPartOf: {
               "@type": "WebSite",
               name: "BelaClub",
@@ -179,7 +180,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
                 "@type": "ListItem",
                 position: 2,
                 name: `${phoneSeo.canonicalDigits || phoneSeo.raw}`,
-                item: profileUrl,
+                item: phoneUrl,
               },
             ],
           },
@@ -216,7 +217,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
           <div className="flex flex-col justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">
-                Perfil por telefono
+                WhatsApp publicado en BelaClub
               </p>
               <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">
                 {phoneSeo.canonicalDigits || displayPhone}

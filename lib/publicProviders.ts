@@ -746,8 +746,7 @@ export async function getPublicProviderProfileByPhone(phoneSlug: string) {
 
   if (requestedVariants.size === 0) return null;
 
-  const providers = await getPublicProviderCards({ requireAvailable: true });
-  const match = providers.find((provider) => {
+  const matchesPhone = (provider: { whatsapp?: string }) => {
     const providerPhone = getPhoneSeoValues(provider.whatsapp);
 
     return [
@@ -758,7 +757,15 @@ export async function getPublicProviderProfileByPhone(phoneSlug: string) {
     ]
       .filter(Boolean)
       .some((value) => requestedVariants.has(value));
-  });
+  };
 
-  return match ? getPublicProviderProfileById(match.id) : null;
+  const providers = await getPublicProviderCards({ requireAvailable: true });
+  for (const provider of providers) {
+    if (!matchesPhone(provider)) continue;
+
+    const profile = await getPublicProviderProfileById(provider.id);
+    if (profile && matchesPhone(profile)) return profile;
+  }
+
+  return null;
 }
