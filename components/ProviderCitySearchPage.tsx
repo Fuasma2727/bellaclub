@@ -42,7 +42,7 @@ const cityDirectoryCopy: Record<string, {
 } | undefined> = {
   "prepagos:la-ceja": {
     title: "Prepagos en La Ceja",
-    description: "Consulta perfiles de prepagos en La Ceja, Antioquia. Filtra por zona y revisa fotos públicas, tarifas cuando estén publicadas y contacto por WhatsApp.",
+    description: "Consulta perfiles de prepagos en La Ceja, Antioquia, con fotos públicas y contacto por WhatsApp. Revisa la zona y la tarifa que indique cada ficha.",
     heading: "Cómo comparar perfiles en La Ceja",
     paragraphs: [
       "Revisa la zona que indica cada perfil para ubicarlo dentro de La Ceja. En la ficha puedes consultar las fotos públicas, la tarifa si está publicada y el tipo de verificación cuando aparezca un distintivo.",
@@ -52,10 +52,10 @@ const cityDirectoryCopy: Record<string, {
   },
   "escorts:bogota": {
     title: "Escorts y damas de compañía en Bogotá",
-    description: "Explora perfiles de escorts y damas de compañía en Bogotá. Filtra por zona y consulta las fotos, tarifas publicadas y números de WhatsApp de cada ficha.",
+    description: "Explora perfiles de escorts y damas de compañía en Bogotá. Consulta fotos públicas, contacto por WhatsApp y los datos de zona y tarifa de cada ficha.",
     heading: "Cómo comparar perfiles en Bogotá",
     paragraphs: [
-      "El directorio reúne perfiles que indican Bogotá como su ciudad. Usa el filtro para comparar fichas que publicaron una zona y abre cada perfil para revisar sus fotos y la información de contacto.",
+      "El directorio reúne perfiles que indican Bogotá como su ciudad. Cuando publiquen una zona, puedes usar el filtro para comparar fichas del mismo sector.",
       "Puedes consultar la tarifa cuando esté publicada y pulsar el distintivo para ver qué tipo de verificación tiene un perfil. Para buscar en Zipaquirá, abre su directorio desde los enlaces de abajo.",
     ],
     nearbyCitySlugs: ["zipaquira"],

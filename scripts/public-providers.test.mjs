@@ -396,6 +396,19 @@ test("La Ceja and Bogotá have local copy, zone shortcuts and self-canonical URL
   }
 });
 
+test("profile editors offer Bogotá localities and La Ceja zones", () => {
+  const app = setup();
+  const { getProviderZoneOptions } = app.load("lib/providerZones.ts");
+  const bogota = getProviderZoneOptions("  Bogotá ");
+  const laCeja = getProviderZoneOptions("La Ceja");
+
+  assert.equal(bogota.length, 20);
+  assert.ok(bogota.includes("Chapinero"));
+  assert.ok(laCeja.includes("San Cayetano"));
+  assert.ok(!laCeja.includes("Chapinero"));
+  assert.deepEqual(Array.from(getProviderZoneOptions("Rionegro")), ["San Antonio", "Centro"]);
+});
+
 test("public phone lookup uses its own canonical URL and links to the matching profile", async () => {
   const provider = {
     role: "prestador",
