@@ -354,6 +354,7 @@ test("national and city directory metadata identifies the same canonical URL", a
 
   for (const [routeKey, citySlug, canonicalPath, parentPath] of [
     ["chicas", "bogota", "/escorts/bogota", "/escorts"],
+    ["damas-de-compania", "bogota", "/escorts/bogota", "/escorts"],
     ["prepagos", "bogota", "/prepagos/bogota", "/prepagos"],
     ["putas", "rionegro", "/putas/rionegro", "/escorts"],
   ]) {
@@ -366,6 +367,32 @@ test("national and city directory metadata identifies the same canonical URL", a
     assert.equal(collection.url, `https://belaclub.co${canonicalPath}`);
     assert.equal(breadcrumb.itemListElement[1].item, `https://belaclub.co${parentPath}`);
     assert.equal(breadcrumb.itemListElement[2].item, collection.url);
+  }
+});
+
+test("La Ceja and Bogotá have local copy, zone shortcuts and self-canonical URLs", async () => {
+  const app = setup();
+  const cityPages = app.load("components/ProviderCitySearchPage.tsx");
+
+  for (const [routeKey, citySlug, title, nearbyPath] of [
+    ["prepagos", "la-ceja", "Prepagos en La Ceja", "/prepagos/rionegro"],
+    ["escorts", "bogota", "Escorts y damas de compañía en Bogotá", "/escorts/zipaquira"],
+  ]) {
+    const params = Promise.resolve({ citySlug });
+    const metadata = await cityPages.generateProviderCityMetadata(routeKey, { params });
+    const page = await cityPages.default({ routeKey, params });
+    const [schema, directory] = page.props.children;
+
+    assert.equal(metadata.title, title);
+    assert.equal(metadata.alternates.canonical, `/${routeKey}/${citySlug}`);
+    assert.equal(directory.props.pageTitle, title);
+    assert.equal(directory.props.pageDescription, metadata.description);
+    assert.equal(directory.props.showPageIntro, true);
+    assert.equal(directory.props.showZoneShortcuts, true);
+    assert.equal(directory.props.seoContent.zones, undefined);
+    assert.ok(directory.props.seoContent.relatedLinks.some(({ href }) => href === nearbyPath));
+    assert.equal(schema.props.data[0].name, title);
+    assert.ok(!schema.props.data.some((item) => item["@type"] === "FAQPage"));
   }
 });
 

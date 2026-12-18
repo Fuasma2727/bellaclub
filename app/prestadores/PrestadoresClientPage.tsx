@@ -44,6 +44,7 @@ export type PrestadoresPageProps = {
   seoCityLinks?: CitySeoLink[];
   filtersFirst?: boolean;
   showPageIntro?: boolean;
+  showZoneShortcuts?: boolean;
   initialProviders?: Prestador[];
   seoContent?: {
     heading: string;
@@ -108,6 +109,7 @@ export default function PrestadoresPage({
   seoCityLinks = [],
   filtersFirst = false,
   showPageIntro = true,
+  showZoneShortcuts = false,
   initialProviders,
   seoContent,
   supportContent,
@@ -158,7 +160,7 @@ export default function PrestadoresPage({
   const [highlightPrivateBadges, setHighlightPrivateBadges] = useState(false);
   const hasPageIntroContent = Boolean(initialCity || pageTitle);
   const visibleSignupInvite = !user && signupInvite;
-  const showIntroAfterResults = filtersFirst || Boolean(signupInvite);
+  const showIntroAfterResults = filtersFirst || (Boolean(signupInvite) && !showPageIntro);
   const resolvedPageTitle = pageTitle || `Escorts en ${initialCity}`;
   const resolvedPageDescription =
     pageDescription ||
@@ -233,7 +235,7 @@ export default function PrestadoresPage({
     }
 
     if (zoneFilter) {
-      results = results.filter((provider) => provider.zone === zoneFilter);
+      results = results.filter((provider) => provider.zone?.trim() === zoneFilter);
     }
 
     return results;
@@ -986,6 +988,22 @@ export default function PrestadoresPage({
         />
 
         <section className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
+          {showZoneShortcuts && !loading && !pageError && zones.length > 0 && (
+            <div role="group" aria-label="Filtrar por zona" className="mb-4 flex flex-wrap gap-2">
+              {zones.slice(0, 6).map((zone) => (
+                <button
+                  key={zone}
+                  type="button"
+                  aria-pressed={zone === zoneFilter}
+                  onClick={() => setZoneFilter(zone === zoneFilter ? "" : zone)}
+                  className="min-h-9 rounded-full border border-white/10 bg-white/[0.04] px-3 text-sm text-neutral-200 hover:border-blue-300/50 aria-pressed:border-blue-300/60 aria-pressed:bg-blue-400/15 aria-pressed:text-blue-100"
+                >
+                  {zone}
+                </button>
+              ))}
+            </div>
+          )}
+
           {loading && (
             <div className="rounded-md border border-white/[0.08] bg-[#101012] p-8 text-center text-sm text-neutral-400">
               Cargando perfiles...

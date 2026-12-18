@@ -33,6 +33,35 @@ type CityFaq = {
   answer: string;
 };
 
+const cityDirectoryCopy: Record<string, {
+  title: string;
+  description: string;
+  heading: string;
+  paragraphs: string[];
+  nearbyCitySlugs: string[];
+} | undefined> = {
+  "prepagos:la-ceja": {
+    title: "Prepagos en La Ceja",
+    description: "Consulta perfiles de prepagos en La Ceja, Antioquia. Filtra por zona y revisa fotos públicas, tarifas cuando estén publicadas y contacto por WhatsApp.",
+    heading: "Cómo comparar perfiles en La Ceja",
+    paragraphs: [
+      "Revisa la zona que indica cada perfil para ubicarlo dentro de La Ceja. En la ficha puedes consultar las fotos públicas, la tarifa si está publicada y el tipo de verificación cuando aparezca un distintivo.",
+      "Si estás buscando en otro municipio del Oriente antioqueño, puedes abrir el directorio de Rionegro desde los enlaces de abajo.",
+    ],
+    nearbyCitySlugs: ["rionegro"],
+  },
+  "escorts:bogota": {
+    title: "Escorts y damas de compañía en Bogotá",
+    description: "Explora perfiles de escorts y damas de compañía en Bogotá. Filtra por zona y consulta las fotos, tarifas publicadas y números de WhatsApp de cada ficha.",
+    heading: "Cómo comparar perfiles en Bogotá",
+    paragraphs: [
+      "El directorio reúne perfiles que indican Bogotá como su ciudad. Usa el filtro para comparar fichas que publicaron una zona y abre cada perfil para revisar sus fotos y la información de contacto.",
+      "Puedes consultar la tarifa cuando esté publicada y pulsar el distintivo para ver qué tipo de verificación tiene un perfil. Para buscar en Zipaquirá, abre su directorio desde los enlaces de abajo.",
+    ],
+    nearbyCitySlugs: ["zipaquira"],
+  },
+};
+
 const uniqueTexts = (items: string[]) =>
   Array.from(new Set(items.filter(Boolean)));
 
@@ -147,7 +176,7 @@ const localCtrFocusTerms: Record<string, string[]> = {
   ],
 };
 
-const getLocalCtrFocusKey = (
+const getCityRouteKey = (
   routeKey: ProviderSearchRouteKey,
   citySlug: string
 ) => `${routeKey}:${citySlug}`;
@@ -155,12 +184,12 @@ const getLocalCtrFocusKey = (
 const isLocalCtrFocusRoute = (
   routeKey: ProviderSearchRouteKey,
   citySlug: string
-) => localCtrFocusRoutes.has(getLocalCtrFocusKey(routeKey, citySlug));
+) => localCtrFocusRoutes.has(getCityRouteKey(routeKey, citySlug));
 
 const getLocalCtrFocusTerms = (
   routeKey: ProviderSearchRouteKey,
   citySlug: string
-) => localCtrFocusTerms[getLocalCtrFocusKey(routeKey, citySlug)] || [];
+) => localCtrFocusTerms[getCityRouteKey(routeKey, citySlug)] || [];
 
 const formatList = (items: string[]) => {
   if (items.length <= 1) return items[0] || "";
@@ -329,13 +358,14 @@ export async function generateProviderCityMetadata(
   const place = city.department
     ? `${city.city}, ${city.department}`
     : city.city;
-  const title = `${route.title} en ${city.city}`;
-  const description = buildCityMetaDescription(route, city, place);
+  const directoryCopy = cityDirectoryCopy[getCityRouteKey(routeKey, city.slug)];
+  const title = directoryCopy?.title || `${route.title} en ${city.city}`;
+  const description = directoryCopy?.description || buildCityMetaDescription(route, city, place);
   const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
   const canonicalPath = `/${canonicalRoute.segment}/${city.slug}`;
 
   return {
-    title: buildCityMetaTitle(route, city),
+    title: directoryCopy?.title || buildCityMetaTitle(route, city),
     description,
     alternates: {
       canonical: canonicalPath,
@@ -377,7 +407,8 @@ export default async function ProviderCitySearchPage({
 
   if (!city) notFound();
 
-  const title = `${route.title} en ${city.city}`;
+  const directoryCopy = cityDirectoryCopy[getCityRouteKey(routeKey, city.slug)];
+  const title = directoryCopy?.title || `${route.title} en ${city.city}`;
   const place = city.department
     ? `${city.city}, ${city.department}`
     : city.city;
@@ -386,15 +417,14 @@ export default async function ProviderCitySearchPage({
   const pageUrl = absoluteSiteUrl(`/${canonicalRoute.segment}/${city.slug}`);
   const cityProviders = await getPublicProviderCards({ citySlug: city.slug });
   const relatedSearchText = getRelatedProviderSearchText(route.key);
-  const faqs = buildCityFaqs(
-    route,
-    city,
-    place,
-    cityProviders.length,
-    relatedSearchText
-  );
+  const faqs = directoryCopy
+    ? []
+    : buildCityFaqs(route, city, place, cityProviders.length, relatedSearchText);
   const relatedRoutes = targetSeoCities
-    .filter((item) => item.slug !== city.slug)
+    .filter((item) => directoryCopy
+      ? directoryCopy.nearbyCitySlugs.includes(item.slug)
+      : item.slug !== city.slug
+    )
     .slice(0, 6);
   const sameCityLinks = getCanonicalProviderSearchRoutes(city.slug)
     .filter((item) => item.key !== route.key)
@@ -409,14 +439,16 @@ export default async function ProviderCitySearchPage({
       label: `${cityRoute.title} en ${item.city}`,
     };
   });
-  const cityDescription = isRionegroPrepagos(route, city)
-    ? buildCityMetaDescription(route, city, place)
-    : isLocalCtrFocusRoute(route.key, city.slug)
-      ? `Perfiles aprobados en ${place}, para busquedas como ${formatList(
-          getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
-        )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
-      : `Perfiles aprobados en ${place}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`;
-  const cityContentParagraphs = buildCityContentParagraphs({
+  const cityDescription = directoryCopy?.description || (
+    isRionegroPrepagos(route, city)
+      ? buildCityMetaDescription(route, city, place)
+      : isLocalCtrFocusRoute(route.key, city.slug)
+        ? `Perfiles aprobados en ${place}, para busquedas como ${formatList(
+            getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
+          )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
+        : `Perfiles aprobados en ${place}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
+  );
+  const cityContentParagraphs = directoryCopy?.paragraphs || buildCityContentParagraphs({
     route,
     city,
     profileCount: cityProviders.length,
@@ -431,7 +463,7 @@ export default async function ProviderCitySearchPage({
             "@context": "https://schema.org",
             "@type": "CollectionPage",
             name: title,
-            description: `${route.title} con perfiles aprobados en ${city.city}${
+            description: directoryCopy?.description || `${route.title} con perfiles aprobados en ${city.city}${
               city.department ? `, ${city.department}` : ""
             }, fotos públicas, zonas disponibles y contacto por WhatsApp dentro de BelaClub. Búsquedas relacionadas: ${relatedSearchText}.`,
             url: pageUrl,
@@ -504,7 +536,7 @@ export default async function ProviderCitySearchPage({
                 };
               }),
           },
-          {
+          ...(faqs.length > 0 ? [{
             "@context": "https://schema.org",
             "@type": "FAQPage",
             mainEntity: faqs.map((faq) => ({
@@ -515,7 +547,7 @@ export default async function ProviderCitySearchPage({
                 text: faq.answer,
               },
             })),
-          },
+          }] : []),
         ]}
       />
       <PrestadoresPage
@@ -523,18 +555,19 @@ export default async function ProviderCitySearchPage({
         initialCity={city.city}
         initialDepartment={city.department}
         pageTitle={title}
-        pageEyebrow={`${route.label} por ciudad`}
+        pageEyebrow={directoryCopy ? "" : `${route.label} por ciudad`}
         pageDescription={cityDescription}
         seoCityLinks={sameCityLinks}
         initialProviders={cityProviders}
         seoContent={{
-          heading: `${route.title} en ${city.city}: perfiles, zonas y contexto local`,
+          heading: directoryCopy?.heading || `${route.title} en ${city.city}: perfiles, zonas y contexto local`,
           paragraphs: cityContentParagraphs,
           faqs,
-          zones: city.zones,
-          relatedLinks: [...sameCityLinks, ...relatedCityLinks],
+          zones: directoryCopy ? undefined : city.zones,
+          relatedLinks: directoryCopy ? relatedCityLinks : [...sameCityLinks, ...relatedCityLinks],
         }}
-        showPageIntro={false}
+        showPageIntro={Boolean(directoryCopy)}
+        showZoneShortcuts={Boolean(directoryCopy)}
       />
     </>
   );
