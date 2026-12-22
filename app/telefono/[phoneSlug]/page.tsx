@@ -6,6 +6,7 @@ import Header from "@/components/header";
 import JsonLd from "@/components/JsonLd";
 import ScreenProtection from "@/app/prestadores/_components/ScreenProtection";
 import { getPhoneSeoValues } from "@/lib/providerPhoneSeo";
+import { rionegroPath } from "@/lib/publicPhoneDirectory";
 import { getProviderPhonePath } from "@/lib/publicProviders";
 import { resolvePublicPhoneRoute } from "@/lib/publicProfileRoute";
 import { absoluteSiteUrl, siteUrl } from "@/lib/siteUrl";
@@ -257,7 +258,7 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
               </p>
             </div>
 
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href={provider.profilePath}
                 className="inline-flex items-center justify-center rounded-md bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
@@ -274,6 +275,13 @@ export default async function PhoneLookupPage({ params }: PhonePageProps) {
                   Contactar por WhatsApp
                 </a>
               )}
+              <Link
+                href={rionegroPath}
+                prefetch={false}
+                className="inline-flex items-center justify-center rounded-md border border-white/20 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+              >
+                Ver perfiles de Rionegro
+              </Link>
             </div>
           </div>
         </section>

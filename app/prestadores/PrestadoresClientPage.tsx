@@ -11,6 +11,7 @@ import FiltersBar from "./_components/FiltersBar";
 import ProviderCard from "./_components/ProviderCard";
 import ScreenProtection from "./_components/ScreenProtection";
 import { normalizeLocationValue } from "@/lib/providerZones";
+import { phoneDirectoryPath } from "@/lib/publicPhoneDirectory";
 import {
   ApiResponse,
   CitySeoLink,
@@ -35,6 +36,7 @@ const ReportModal = dynamic(() => import("./_components/ReportModal"));
 
 export type PrestadoresPageProps = {
   supportContent?: ReactNode;
+  phoneDirectory?: ReactNode;
   signupInvite?: ReactNode;
   initialCity?: string;
   initialDepartment?: string;
@@ -116,6 +118,7 @@ export default function PrestadoresPage({
   initialProviders,
   seoContent,
   supportContent,
+  phoneDirectory,
   signupInvite,
 }: PrestadoresPageProps = {}) {
   const { user, loading: authLoading } = useAuth();
@@ -916,7 +919,7 @@ export default function PrestadoresPage({
             {pageEyebrow}
           </p>
         )}
-        <h1 id="directory-title" className="text-2xl font-semibold text-white sm:text-3xl">
+        <h1 id="directory-title" className="scroll-mt-20 text-2xl font-semibold text-white sm:text-3xl">
           {resolvedPageTitle}
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm leading-6 text-neutral-400">
@@ -925,6 +928,14 @@ export default function PrestadoresPage({
       </div>
       {seoCityLinks.length > 0 && (
         <nav aria-label="Ciudades populares" className="mt-4 flex flex-wrap gap-2">
+          {phoneDirectory && (
+            <a
+              href="#telefonos"
+              className="rounded-full border border-blue-400/40 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold text-blue-200 transition hover:bg-blue-400/20 sm:text-sm"
+            >
+              Consultar un celular
+            </a>
+          )}
           {seoCityLinks.map((link) => (
             <Link
               key={link.href}
@@ -991,6 +1002,15 @@ export default function PrestadoresPage({
         />
 
         <section className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
+          {supportContent && (
+            <Link
+              href={phoneDirectoryPath}
+              prefetch={false}
+              className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-blue-200 hover:underline"
+            >
+              Consultar un celular en BelaClub · Rionegro <span aria-hidden="true">→</span>
+            </Link>
+          )}
           {showZoneShortcuts && !loading && !pageError && zones.length > 0 && (
             <div role="group" aria-label="Filtrar por zona" className="mb-4 flex flex-wrap gap-2">
               {zones.slice(0, 6).map((zone) => (
@@ -1067,6 +1087,7 @@ export default function PrestadoresPage({
             </>
           )}
 
+          {phoneDirectory}
           {showIntroAfterResults && pageIntro && (
             <section aria-labelledby="directory-title" className="mt-8 border-t border-white/[0.08] pt-6 sm:mt-10 sm:pt-8">
               {pageIntro}

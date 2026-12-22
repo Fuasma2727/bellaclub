@@ -3,12 +3,16 @@ import { notFound } from "next/navigation";
 import CatadorSignupInvite from "@/app/prestadores/_components/CatadorSignupInvite";
 import PrestadoresPage from "@/app/prestadores/page";
 import JsonLd from "@/components/JsonLd";
+import PublicPhoneDirectory from "@/components/PublicPhoneDirectory";
 import {
+  citySlug as toCitySlug,
   findProviderCityBySlug,
   targetSeoCities,
   type ProviderCitySeo,
 } from "@/lib/providerCitySeo";
 import { getPhoneSeoValues } from "@/lib/providerPhoneSeo";
+import { getPublicPhoneDirectory, rionegroPath } from "@/lib/publicPhoneDirectory";
+import { getPublicSupportAdvisors } from "@/lib/supportAdvisors.server";
 import { getPublicProviderCards, type PublicProviderCard } from "@/lib/publicProviders";
 import {
   getCanonicalProviderSearchRoute,
@@ -74,7 +78,7 @@ const cityDirectoryCopy: Record<string, {
   },
   "escorts:rionegro": {
     title: "Escorts en Rionegro",
-    description: "Explora perfiles de escorts en Rionegro, Antioquia. Filtra por sector y consulta fotos públicas y distintivos de verificación.",
+    description: "Explora perfiles de escorts en Rionegro, Antioquia. Filtra por sector o consulta un celular para saber si figura en soporte o en un perfil público de BelaClub.",
     heading: "Cómo elegir una zona de Rionegro",
     paragraphs: [
       "Usa el filtro de zona si buscas en un sector concreto de Rionegro, como Llanogrande o San Antonio de Pereira. Solo aparecen las zonas que indican los perfiles del listado.",
@@ -220,7 +224,16 @@ export default async function ProviderCitySearchPage({
   const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
   const nationalRoute = getCanonicalProviderSearchRoute(routeKey);
   const pageUrl = absoluteSiteUrl(`/${canonicalRoute.segment}/${city.slug}`);
-  const cityProviders = await getPublicProviderCards({ citySlug: city.slug });
+  const showPhones = `/${route.segment}/${city.slug}` === rionegroPath;
+  const [providers, advisors] = await Promise.all([
+    getPublicProviderCards(showPhones ? undefined : { citySlug: city.slug }),
+    showPhones ? getPublicSupportAdvisors() : [],
+  ]);
+  // The phone lookup is national. Cards, filters and structured data stay local.
+  const cityProviders = showPhones
+    ? providers.filter((provider) => toCitySlug(provider.city || "") === city.slug)
+    : providers;
+  const contacts = showPhones ? getPublicPhoneDirectory(advisors, providers) : [];
   const relatedRoutes = targetSeoCities
     .filter((item) => directoryCopy
       ? directoryCopy.nearbyCitySlugs.includes(item.slug)
@@ -336,6 +349,7 @@ export default async function ProviderCitySearchPage({
         pageDescription={cityDescription}
         seoCityLinks={sameCityLinks}
         initialProviders={cityProviders}
+        phoneDirectory={contacts.length > 0 && <PublicPhoneDirectory contacts={contacts} />}
         seoContent={{
           heading: directoryCopy?.heading || (routeKey === "prepagos"
             ? `Tarifas y zonas de ${city.city}`

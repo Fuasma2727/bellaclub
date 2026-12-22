@@ -5,6 +5,8 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, "..");
@@ -74,6 +76,7 @@ const setup = ({ query, diskCache, documents = {} } = {}) => {
     "@/app/prestadores/page": () => null,
     "@/components/header": () => null,
     "@/components/JsonLd": () => null,
+    "@/components/PublicPhoneDirectory": () => null,
     "@/components/SupportAdvisors": () => null,
     "@/lib/supportAdvisors.server": { getPublicSupportAdvisors: async () => [] },
     "./prestadores/PrestadoresClientPage": () => null,
@@ -190,6 +193,82 @@ test("city summaries only describe public profiles in the requested city", async
   assert.ok(seoContent.relatedLinks.some(({ href }) => href === "/prepagos"));
   assert.equal(showZoneShortcuts, true);
   assert.equal(schema.props.data[0].description, pageDescription);
+});
+
+test("phone lookup groups shared numbers, handles dialing formats and skips disabled contacts", () => {
+  const app = setup();
+  const { getPublicPhoneDirectory, filterPhoneDirectory } = app.load("lib/publicPhoneDirectory.ts");
+  const directory = getPublicPhoneDirectory([
+    { name: "Ana", phone: "+573005550100", active: true },
+    { name: "Luis", phone: "+573005550100", active: true },
+    { name: "Oculto", phone: "+573005550101", active: false },
+    { name: "Exterior", phone: "+12025550123", active: true },
+  ], [
+    { name: "Perfil", whatsapp: "300 555-0100", city: "Bogotá", profilePath: "/escorts/bogota/perfil--id", description: "No serializar" },
+    { name: "Sin contacto", whatsapp: "" },
+  ]);
+  assert.equal(directory.length, 2);
+  for (const query of ["3005550100", "+57 300 555 0100", "0057-300-555-0100", "(300) 555 0100"]) {
+    const matches = filterPhoneDirectory(directory, query);
+    assert.equal(matches.length, 1);
+    assert.deepEqual(Array.from(matches[0].advisors), ["Ana", "Luis"]);
+    assert.equal(matches[0].profiles[0].city, "Bogotá");
+  }
+  assert.equal(filterPhoneDirectory(directory, "+1 202 555 0123")[0].number, "12025550123");
+  assert.equal(filterPhoneDirectory(directory, "3005550101").length, 0);
+  assert.equal(filterPhoneDirectory(directory, "abc").length, 0);
+  assert.equal(filterPhoneDirectory(directory, "").length, 2);
+  assert.doesNotMatch(JSON.stringify(directory), /No serializar|Oculto|Sin contacto/);
+});
+
+test("phone numbers and their source are readable in the initial HTML without JavaScript", () => {
+  const app = setup();
+  const { getPublicPhoneDirectory } = app.load("lib/publicPhoneDirectory.ts");
+  const Lookup = app.load("components/PublicPhoneDirectory.tsx").default;
+  const contacts = getPublicPhoneDirectory([
+    { name: "Asesora", phone: "+573005550100", active: true },
+    { name: "Oculto", phone: "+573005550101", active: false },
+  ], [
+    { name: "Ficha", city: "Bogotá", whatsapp: "300 555 0102", profilePath: "/escorts/bogota/ficha--id" },
+  ]);
+  const html = renderToStaticMarkup(createElement(Lookup, { contacts }));
+  assert.match(html, /id="telefonos"/);
+  assert.match(html, /href="tel:\+573005550100"[^>]*>3005550100</);
+  assert.match(html, /Soporte · Asesora/);
+  assert.match(html, /href="\/telefono\/3005550102"[^>]*>3005550102</);
+  assert.match(html, /Perfil · Ficha · Bogotá/);
+  assert.doesNotMatch(html, /Oculto|3005550101/);
+});
+
+test("Rionegro has the only national phone lookup and never adds other cities to its local listing", async () => {
+  const publicProfile = snapshot().docs[0].data();
+  const docs = [
+    { city: "Rionegro", whatsapp: "3005550101" },
+    { city: "Bogotá", whatsapp: "3005550102" },
+    { city: "Rionegro", whatsapp: "3005550103", role: "usuario" },
+    { city: "Rionegro", whatsapp: "3005550104", profileVisible: false },
+    { city: "Rionegro", whatsapp: "3005550105", blocked: true },
+    { city: "Bogotá", whatsapp: "3005550106", verificationStatus: "pending" },
+  ].map((row, i) => ({ id: String(i), data: () => ({ ...publicProfile, ...row }) }));
+  const app = setup({ query: async () => ({ docs }) });
+  for (const [routeKey, citySlug, expected] of [
+    ["escorts", "rionegro", true],
+    ["prepagos", "rionegro", false],
+    ["chicas", "rionegro", false],
+    ["escorts", "bogota", false],
+  ]) {
+    const page = await app.page("components/ProviderCitySearchPage.tsx", {
+      routeKey, params: Promise.resolve({ citySlug }),
+    });
+    const [schema, listing] = page.props.children;
+    assert.equal(listing.props.initialProviders.length, 1);
+    assert.equal(schema.props.data[2].itemListElement.length, 1);
+    assert.equal(Boolean(listing.props.phoneDirectory), expected);
+    if (expected) {
+      assert.equal(listing.props.initialProviders[0].city, "Rionegro");
+      assert.deepEqual(Array.from(listing.props.phoneDirectory.props.contacts, r => r.number), ["3005550101", "3005550102"]);
+    }
+  }
 });
 
 test("a cold timeout returns 503, shares the pending query, and recovers its late result", async () => {

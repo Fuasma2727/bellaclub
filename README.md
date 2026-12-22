@@ -61,6 +61,9 @@ Para otros paises, incluye el indicativo internacional.
 
 Los contactos visibles aparecen al desplegar **Soporte** al pie del inicio y
 en `/soporte`. En los directorios, **Soporte** enlaza a esa página de ayuda.
+En `/escorts/rionegro#telefonos` se pueden consultar los números públicos
+de asesores activos y perfiles publicados de todas las ciudades. El filtro
+se ejecuta en el navegador. El listado de perfiles de Rionegro sigue siendo local.
 Los contactos también se incluyen en el HTML y los datos estructurados de la
 pagina principal para facilitar su rastreo por buscadores; Google decide cuando
 indexarlos y que pagina mostrar. No es necesario cambiar reglas de Firestore:

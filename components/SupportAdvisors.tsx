@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { phoneDirectoryPath } from "@/lib/publicPhoneDirectory";
 import { displaySupportPhone, type SupportAdvisor } from "@/lib/supportAdvisors";
 
 type Props = {
@@ -14,6 +15,13 @@ export default function SupportAdvisors({ advisors, collapsible = true }: Props)
         Nuestros asesores te orientan en el uso de la página. Elige uno para
         escribirle por WhatsApp o llamarlo.
       </p>
+      <Link
+        href={phoneDirectoryPath}
+        prefetch={false}
+        className="mt-3 inline-block text-sm font-semibold text-blue-300 underline underline-offset-4 hover:text-white"
+      >
+        Consultar un celular en el directorio de Rionegro
+      </Link>
       {advisors.length > 0 ? (
         <ul className={`mt-4 grid gap-3 sm:grid-cols-2${advisors.length > 6 ? " max-h-[60vh] overflow-y-auto overscroll-contain pr-2" : ""}`}>
           {advisors.map((advisor) => (
