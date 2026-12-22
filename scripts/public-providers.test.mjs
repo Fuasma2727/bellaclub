@@ -150,6 +150,48 @@ test("national directories include public profiles beyond the old 60-profile lim
   }
 });
 
+test("home and national listings link every active city once per canonical route", async () => {
+  const app = setup({ diskCache: {
+    updatedAt: new Date().toISOString(),
+    providers: ["Buga", "Sabaneta", "Bogota", "Bogotá", "", "   "].map((city, i) => ({
+      id: String(i), city, media: [],
+    })),
+  } });
+  for (const file of ["app/page.tsx", "app/prepagos/page.tsx", "app/escorts/page.tsx"]) {
+    const page = await app.page(file);
+    const { seoCityLinks, seoContent } = page.props.children.find((child) => child?.props?.initialProviders).props;
+    const links = [...seoCityLinks, ...(seoContent?.relatedLinks || [])];
+    assert.equal(links.length, 6, file);
+    for (const city of ["bogota", "buga", "sabaneta"]) {
+      for (const route of ["escorts", "prepagos"]) {
+        assert.ok(links.some(({ href }) => href === `/${route}/${city}`), file);
+      }
+    }
+  }
+});
+
+test("city summaries only describe public profiles in the requested city", async () => {
+  const app = setup({ diskCache: {
+    updatedAt: new Date().toISOString(),
+    providers: [
+      { id: "1", city: "Bogotá", price: "120000", zone: "Usaquén", media: [] },
+      { id: "2", city: "Bogotá", zone: "Usaquén", media: [] },
+      { id: "3", city: "Buga", price: 90000, zone: "Centro", media: [] },
+    ],
+  } });
+  const params = Promise.resolve({ citySlug: "bogota" });
+  const { props } = await app.page("components/ProviderCitySearchPage.tsx", { routeKey: "prepagos", params });
+  const [schema, page] = props.children;
+  const { seoContent, pageDescription, showZoneShortcuts } = page.props;
+  const copy = seoContent.paragraphs.join(" ");
+  assert.match(copy, /1 de las 2 fichas incluye la tarifa/);
+  assert.match(copy, /Usaquén \(2\)/);
+  assert.doesNotMatch(copy, /Centro|Buga/);
+  assert.ok(seoContent.relatedLinks.some(({ href }) => href === "/prepagos"));
+  assert.equal(showZoneShortcuts, true);
+  assert.equal(schema.props.data[0].description, pageDescription);
+});
+
 test("a cold timeout returns 503, shares the pending query, and recovers its late result", async () => {
   const pending = deferred();
   const app = setup({ query: () => pending.promise });

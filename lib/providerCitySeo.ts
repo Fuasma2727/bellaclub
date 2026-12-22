@@ -240,6 +240,25 @@ export const citySlug = (value: string) => {
     .replace(/^-+|-+$/g, "");
 };
 
+// Keep the preferred order, then include every other city in the public listing.
+export function getDirectoryCities(providers: readonly { city?: string }[]) {
+  const cities = new Map<string, string>();
+  for (const provider of providers) {
+    const name = provider.city?.trim();
+    if (!name) continue;
+    const slug = citySlug(name);
+    if (slug && !cities.has(slug)) cities.set(slug, name);
+  }
+
+  const preferred = [];
+  for (const { slug, city } of targetSeoCities) {
+    if (cities.delete(slug)) preferred.push({ slug, city });
+  }
+  const others = Array.from(cities, ([slug, city]) => ({ slug, city }))
+    .sort((a, b) => a.city.localeCompare(b.city, "es"));
+  return [...preferred, ...others];
+}
+
 const isFirestoreQuotaError = (error: unknown) => {
   const typed = error as { code?: unknown; details?: unknown; message?: unknown };
   const message = String(typed.details || typed.message || "");

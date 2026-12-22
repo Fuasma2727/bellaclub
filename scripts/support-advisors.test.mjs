@@ -65,11 +65,12 @@ const setup = () => {
       },
       adminFieldValue: { serverTimestamp: () => "test-timestamp" },
     },
-    "@/lib/providerCitySeo": { targetSeoCities: [] },
+    "@/lib/providerCitySeo": { getDirectoryCities: () => [] },
     "@/lib/publicProviders": { getPublicProviderCards: async () => [] },
     "@/lib/providerListing": { toProviderListingCard: (item) => item },
     "@/lib/providerSearchRoutes": { providerSearchRoutes: [] },
     "./prestadores/PrestadoresClientPage": ({ supportContent }) => React.createElement("footer", null, supportContent),
+    "./PrestadoresClientPage": ({ supportContent }) => React.createElement("footer", null, supportContent),
   };
   const modules = new Map();
   const load = (file) => {
@@ -80,8 +81,8 @@ const setup = () => {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
       }).outputText);
     }
-    const module = { exports: {} };
-    modules.set(file, module);
+    const loadedModule = { exports: {} };
+    modules.set(file, loadedModule);
     const localRequire = (id) => {
       if (id in mocks) return mocks[id];
       if (id.startsWith("@/")) {
@@ -90,8 +91,8 @@ const setup = () => {
       }
       return require(id);
     };
-    vm.runInContext(`(function(require, module, exports) { ${compiled.get(file)}\n})`, context, { filename: file })(localRequire, module, module.exports);
-    return module.exports;
+    vm.runInContext(`(function(require, module, exports) { ${compiled.get(file)}\n})`, context, { filename: file })(localRequire, loadedModule, loadedModule.exports);
+    return loadedModule.exports;
   };
   const api = load("app/api/admin/support-advisors/route.ts");
   const request = (method, body, token = "owner", extraHeaders = {}) => new Request("https://belaclub.co/api/admin/support-advisors", {
@@ -106,6 +107,7 @@ const setup = () => {
     public: load("lib/supportAdvisors.server.ts").getPublicSupportAdvisors,
     values: load("lib/supportAdvisors.ts"),
     home: async () => renderToStaticMarkup(await load("app/page.tsx").default()),
+    directory: async () => renderToStaticMarkup(await load("app/prestadores/page.tsx").default()),
     fallback: () => renderToStaticMarkup(React.createElement(load("components/SupportAdvisors.tsx").default, { advisors: [] })),
     invalidations,
     get writes() { return writes; },
@@ -128,6 +130,13 @@ test("owner saves normalized contacts in order; public reads exclude hidden advi
   const admin = await app.api.GET(app.request("GET"));
   assert.equal((await admin.json()).advisors.length, 2);
   assert.equal(admin.headers.get("Cache-Control"), "private, no-store");
+});
+
+test("the home page keeps support contacts without embedding them in directory pages", async () => {
+  const app = setup();
+  await app.save([advisor()]);
+  assert.match(await app.home(), /href="tel:\+573001234567"/);
+  assert.doesNotMatch(await app.directory(), /3001234567|href="tel:/);
 });
 
 test("non-owners and expired sessions cannot read or mutate contacts", async () => {

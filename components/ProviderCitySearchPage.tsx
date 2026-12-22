@@ -9,12 +9,10 @@ import {
   type ProviderCitySeo,
 } from "@/lib/providerCitySeo";
 import { getPhoneSeoValues } from "@/lib/providerPhoneSeo";
-import { getPublicProviderCards } from "@/lib/publicProviders";
+import { getPublicProviderCards, type PublicProviderCard } from "@/lib/publicProviders";
 import {
   getCanonicalProviderSearchRoute,
   getCanonicalProviderSearchRoutes,
-  getRelatedProviderSearchText,
-  type ProviderSearchRoute,
   providerSearchRoutesByKey,
   type ProviderSearchRouteKey,
 } from "@/lib/providerSearchRoutes";
@@ -28,11 +26,6 @@ type CityPageProps = {
   }>;
 };
 
-type CityFaq = {
-  question: string;
-  answer: string;
-};
-
 const cityDirectoryCopy: Record<string, {
   title: string;
   description: string;
@@ -40,6 +33,25 @@ const cityDirectoryCopy: Record<string, {
   paragraphs: string[];
   nearbyCitySlugs: string[];
 } | undefined> = {
+  "prepagos:bogota": {
+    title: "Prepagos en Bogotá",
+    description: "Compara las tarifas publicadas por prepagos en Bogotá. Elige una zona para ver las fichas de ese sector con sus fotos y datos de contacto.",
+    heading: "Tarifas y zonas de Bogotá",
+    paragraphs: [
+      "Si buscas en una localidad de Bogotá, selecciona la zona en el filtro. Al quitar el filtro también verás las fichas que indican Bogotá sin especificar un sector.",
+      "Los perfiles de Zipaquirá tienen su propio directorio, separado del listado de Bogotá.",
+    ],
+    nearbyCitySlugs: ["zipaquira"],
+  },
+  "prepagos:buga": {
+    title: "Prepagos en Buga",
+    description: "Consulta los perfiles de prepagos en Buga, Valle del Cauca. Revisa las fotos, la tarifa publicada y el número de WhatsApp de cada ficha.",
+    heading: "Perfiles de Guadalajara de Buga",
+    paragraphs: [
+      "Este listado reúne las fichas que indican Buga como ciudad. Si una ficha solo muestra el municipio, consulta el sector directamente en el contacto del perfil.",
+    ],
+    nearbyCitySlugs: [],
+  },
   "prepagos:la-ceja": {
     title: "Prepagos en La Ceja",
     description: "Consulta perfiles de prepagos en La Ceja, Antioquia, con fotos públicas y contacto por WhatsApp. Revisa la zona y la tarifa que indique cada ficha.",
@@ -60,278 +72,77 @@ const cityDirectoryCopy: Record<string, {
     ],
     nearbyCitySlugs: ["zipaquira"],
   },
+  "escorts:rionegro": {
+    title: "Escorts en Rionegro",
+    description: "Explora perfiles de escorts en Rionegro, Antioquia. Filtra por sector y consulta fotos públicas y distintivos de verificación.",
+    heading: "Cómo elegir una zona de Rionegro",
+    paragraphs: [
+      "Usa el filtro de zona si buscas en un sector concreto de Rionegro, como Llanogrande o San Antonio de Pereira. Solo aparecen las zonas que indican los perfiles del listado.",
+      "Si buscas en La Ceja, abre el directorio de ese municipio para ver sus propias fichas.",
+    ],
+    nearbyCitySlugs: ["la-ceja"],
+  },
 };
 
-const uniqueTexts = (items: string[]) =>
-  Array.from(new Set(items.filter(Boolean)));
-
-const localCtrFocusRoutes = new Set<string>([
-  "escorts:rionegro",
-  "prepagos:rionegro",
-  "putas:rionegro",
-  "escorts:medellin",
-  "prepagos:medellin",
-  "putas:medellin",
-  "escorts:la-ceja",
-  "prepagos:la-ceja",
-  "putas:la-ceja",
-  "acompanantes:bello",
-  "prepagos:bello",
-  "escorts:bello",
-  "acompanantes:zipaquira",
-  "prepagos:zipaquira",
-  "damas-de-compania:zipaquira",
-]);
-
-const localCtrFocusTerms: Record<string, string[]> = {
-  "escorts:rionegro": [
-    "escorts rionegro",
-    "escorts en rionegro",
-    "prepagos rionegro",
-    "putas rionegro",
-  ],
-  "prepagos:rionegro": [
-    "prepagos rionegro",
-    "prepagos en rionegro",
-    "escorts rionegro",
-    "putas rionegro",
-  ],
-  "putas:rionegro": [
-    "putas rionegro",
-    "putas en rionegro",
-    "escorts rionegro",
-    "prepagos rionegro",
-  ],
-  "escorts:medellin": [
-    "escorts medellin",
-    "escorts en medellin",
-    "prepagos medellin",
-    "acompanantes medellin",
-  ],
-  "prepagos:medellin": [
-    "prepagos medellin",
-    "prepagos en medellin",
-    "escorts medellin",
-    "acompanantes medellin",
-  ],
-  "putas:medellin": [
-    "putas medellin",
-    "putas en medellin",
-    "escorts medellin",
-    "prepagos medellin",
-  ],
-  "escorts:la-ceja": [
-    "escorts la ceja",
-    "escorts en la ceja",
-    "prepagos la ceja",
-    "putas la ceja",
-  ],
-  "prepagos:la-ceja": [
-    "prepagos la ceja",
-    "prepagos en la ceja",
-    "escorts la ceja",
-    "putas la ceja",
-  ],
-  "putas:la-ceja": [
-    "putas la ceja",
-    "putas en la ceja",
-    "escorts la ceja",
-    "prepagos la ceja",
-  ],
-  "acompanantes:bello": [
-    "acompanantes bello",
-    "acompañantes bello",
-    "acompanantes en bello",
-    "prepagos bello",
-  ],
-  "prepagos:bello": [
-    "prepagos bello",
-    "prepagos en bello",
-    "escorts bello",
-    "acompanantes bello",
-  ],
-  "escorts:bello": [
-    "escorts bello",
-    "escorts en bello",
-    "prepagos bello",
-    "acompanantes bello",
-  ],
-  "acompanantes:zipaquira": [
-    "acompanantes zipaquira",
-    "acompañantes zipaquira",
-    "acompañantes en zipaquirá",
-    "damas de compania zipaquira",
-  ],
-  "prepagos:zipaquira": [
-    "prepagos zipaquira",
-    "prepagos en zipaquira",
-    "acompanantes zipaquira",
-    "damas de compania zipaquira",
-  ],
-  "damas-de-compania:zipaquira": [
-    "damas de compania zipaquira",
-    "damas de compañía zipaquira",
-    "acompanantes zipaquira",
-    "prepagos zipaquira",
-  ],
-};
-
-const getCityRouteKey = (
-  routeKey: ProviderSearchRouteKey,
-  citySlug: string
-) => `${routeKey}:${citySlug}`;
-
-const isLocalCtrFocusRoute = (
-  routeKey: ProviderSearchRouteKey,
-  citySlug: string
-) => localCtrFocusRoutes.has(getCityRouteKey(routeKey, citySlug));
-
-const getLocalCtrFocusTerms = (
-  routeKey: ProviderSearchRouteKey,
-  citySlug: string
-) => localCtrFocusTerms[getCityRouteKey(routeKey, citySlug)] || [];
-
-const formatList = (items: string[]) => {
-  if (items.length <= 1) return items[0] || "";
-
-  return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
-};
-
-const routeIntentFallback: Record<ProviderSearchRouteKey, string> = {
-  escorts:
-    "Esta categoria ayuda a revisar perfiles activos por ciudad, zona y contacto directo, con una lectura rapida desde movil.",
-  prepagos:
-    "Esta busqueda se organiza para comparar perfiles aprobados, fotos publicas y zonas disponibles dentro de la misma ciudad.",
-  acompanantes:
-    "La pagina conecta busquedas de acompanantes con perfiles visibles y datos practicos de ubicacion.",
-  "damas-de-compania":
-    "La vista agrupa perfiles aprobados para quienes buscan damas de compania por ciudad y zonas cercanas.",
-  chicas:
-    "La categoria sirve para explorar perfiles activos con fotos publicas, ubicacion y contacto directo.",
-  masajistas:
-    "La pagina ordena perfiles por ciudad para que la busqueda sea mas precisa y menos repetitiva.",
-  universitarias:
-    "La vista concentra perfiles visibles y relacionados con busquedas locales dentro de BelaClub.",
-  putas:
-    "La pagina conecta esta busqueda con perfiles visibles y categorias relacionadas como escorts y prepagos.",
-};
-
-const isRionegroPrepagos = (route: ProviderSearchRoute, city: ProviderCitySeo) =>
-  route.key === "prepagos" && city.slug === "rionegro";
-
-const buildCityMetaTitle = (
-  route: ProviderSearchRoute,
-  city: ProviderCitySeo
-) => {
-  const title = `${route.title} en ${city.city}`;
-
-  if (isRionegroPrepagos(route, city)) return title;
-
-  if (isLocalCtrFocusRoute(route.key, city.slug)) {
-    return `${route.title} ${city.city} | ${title}`;
+function directoryDescription(routeKey: ProviderSearchRouteKey, city: ProviderCitySeo) {
+  const place = city.department && city.slug !== "bogota"
+    ? `${city.city}, ${city.department}`
+    : city.city;
+  if (routeKey === "prepagos") {
+    if (city.slug === "rionegro") {
+      return "Consulta perfiles aprobados de prepagos en Rionegro, Antioquia. Revisa fotos públicas, zonas como San Antonio de Pereira y Llanogrande, y contacta por WhatsApp.";
+    }
+    return `Consulta las tarifas que publican los perfiles de prepagos en ${place}. Filtra por zona y revisa las fotos y el contacto de cada ficha.`;
   }
+  const route = providerSearchRoutesByKey[routeKey];
+  return `Explora perfiles de ${route.pluralNoun} en ${place}. Consulta las fotos públicas, el sector y los distintivos de verificación de cada perfil.`;
+}
 
-  return `${title} | Perfiles aprobados`;
-};
-
-const buildCityMetaDescription = (
-  route: ProviderSearchRoute,
+function citySummary(
+  routeKey: ProviderSearchRouteKey,
   city: ProviderCitySeo,
-  place: string
-) => {
-  if (isRionegroPrepagos(route, city)) {
-    return "Consulta perfiles aprobados de prepagos en Rionegro, Antioquia. Revisa fotos públicas, zonas como San Antonio de Pereira y Llanogrande, y contacta por WhatsApp.";
+  providers: PublicProviderCard[]
+) {
+  if (!providers.length) return [];
+
+  const count = providers.length;
+  const profiles = count === 1 ? "un perfil" : `${count} perfiles`;
+  const zones = new Map<string, number>();
+  for (const provider of providers) {
+    const zone = provider.zone?.trim();
+    if (zone) zones.set(zone, (zones.get(zone) || 0) + 1);
   }
 
-  if (isLocalCtrFocusRoute(route.key, city.slug)) {
-    const focusTerms = getLocalCtrFocusTerms(route.key, city.slug);
-    const focusText =
-      focusTerms.length > 0
-        ? ` Busquedas relacionadas: ${formatList(focusTerms.slice(0, 4))}.`
-        : "";
+  if (routeKey === "prepagos") {
+    const withPrice = providers.filter(({ price }) => Number(price) > 0).length;
+    const priceText = withPrice === 0
+      ? "Las tarifas se pueden consultar directamente con cada perfil."
+      : withPrice === count
+        ? count === 1
+          ? "La ficha incluye la tarifa."
+          : "Todas las fichas incluyen la tarifa."
+        : `${withPrice} de las ${count} fichas ${withPrice === 1 ? "incluye" : "incluyen"} la tarifa.`;
+    const sectors = [...zones]
+      .sort(([a, n], [b, m]) => m - n || a.localeCompare(b, "es"))
+      .slice(0, 6)
+      .map(([zone, total]) => `${zone} (${total})`);
 
-    return `Encuentra ${route.pluralNoun} en ${place}: perfiles aprobados, fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.${focusText}`;
+    return [
+      `Hay ${profiles} en ${city.city}. ${priceText}`,
+      ...(sectors.length ? [`Fichas por zona en ${city.city} · ${sectors.join(" · ")}`] : []),
+    ];
   }
 
-  return `Consulta perfiles de ${route.pluralNoun} en ${place}. Filtra por zona y revisa fotos públicas y datos de contacto en BelaClub.`;
-};
-
-const buildCityFaqs = (
-  route: ProviderSearchRoute,
-  city: ProviderCitySeo,
-  place: string,
-  profileCount: number,
-  relatedSearchText: string
-): CityFaq[] => {
-  const profileText =
-    profileCount > 0
-      ? `${profileCount} perfiles visibles y aprobados`
-      : "perfiles visibles y aprobados cuando esten disponibles";
-  const zonesText =
-    city.zones && city.zones.length > 0
-      ? formatList(city.zones.slice(0, 5))
-      : "las zonas disponibles en cada perfil";
-  const nearbyText =
-    city.nearbyCities && city.nearbyCities.length > 0
-      ? `Tambien puedes revisar busquedas cercanas en ${formatList(
-          city.nearbyCities.slice(0, 4)
-        )}.`
-      : "Tambien puedes revisar otras ciudades disponibles dentro de BelaClub.";
-
-  return [
-    {
-      question: `Donde encontrar ${route.pluralNoun} en ${city.city}?`,
-      answer: `En BelaClub puedes revisar ${profileText} en ${place}. La pagina prioriza perfiles activos, fotos publicas y contacto directo por WhatsApp.`,
-    },
-    {
-      question: `Que zonas de ${city.city} se pueden revisar?`,
-      answer: `Las busquedas se organizan alrededor de ${zonesText}. ${nearbyText}`,
-    },
-    {
-      question: `La pagina de ${route.title} en ${city.city} se actualiza?`,
-      answer:
-        "Si. La pagina usa los perfiles activos, visibles y aprobados dentro de BelaClub, por eso el listado puede cambiar cuando se aprueban, pausan o actualizan perfiles.",
-    },
-    {
-      question: `Tambien sirve para buscar ${relatedSearchText} en ${city.city}?`,
-      answer:
-        "Si. BelaClub conecta busquedas relacionadas con paginas filtradas por ciudad para que el usuario pueda comparar categorias sin salir del contexto local.",
-    },
-  ];
-};
-
-const buildCityContentParagraphs = ({
-  route,
-  city,
-  profileCount,
-  relatedSearchText,
-}: {
-  route: ProviderSearchRoute;
-  city: ProviderCitySeo;
-  profileCount: number;
-  relatedSearchText: string;
-}) => {
-  const routeNote = city.routeNotes?.[route.key] || routeIntentFallback[route.key];
-  const zonesText =
-    city.zones && city.zones.length > 0
-      ? `Zonas utiles para comparar: ${formatList(city.zones.slice(0, 6))}.`
-      : "";
-  const profileText =
-    profileCount > 0
-      ? `Actualmente se muestran ${profileCount} perfiles activos en ${city.city}; el listado cambia cuando un perfil se aprueba, se pausa o actualiza su informacion.`
-      : `Esta pagina queda preparada para mostrar perfiles activos en ${city.city} tan pronto sean aprobados y visibles dentro de BelaClub.`;
-
-  return uniqueTexts([
-    city.seoIntro || "",
-    city.localContext || "",
-    routeNote,
-    profileText,
-    zonesText,
-    city.mobilityContext || "",
-    `Tambien se conectan busquedas relacionadas como ${relatedSearchText}, manteniendo el foco principal en perfiles de ${city.city}.`,
-    city.trustContext || "",
-  ]);
-};
+  const badges = providers.filter(({ verificationBadge }) => verificationBadge).length;
+  const summary = [`En ${city.city} hay ${profiles} con fotos públicas.`];
+  if (badges) {
+    const badgeText = badges === 1
+      ? "Una ficha muestra un distintivo de verificación."
+      : `${badges} fichas muestran un distintivo de verificación.`;
+    summary.push(`${badgeText} Pulsa el distintivo para ver cómo se verificó el perfil.`);
+  }
+  return summary;
+}
 
 export async function generateProviderCityStaticParams() {
   return [];
@@ -355,17 +166,14 @@ export async function generateProviderCityMetadata(
     };
   }
 
-  const place = city.department
-    ? `${city.city}, ${city.department}`
-    : city.city;
-  const directoryCopy = cityDirectoryCopy[getCityRouteKey(routeKey, city.slug)];
+  const directoryCopy = cityDirectoryCopy[`${routeKey}:${city.slug}`];
   const title = directoryCopy?.title || `${route.title} en ${city.city}`;
-  const description = directoryCopy?.description || buildCityMetaDescription(route, city, place);
+  const description = directoryCopy?.description || directoryDescription(routeKey, city);
   const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
   const canonicalPath = `/${canonicalRoute.segment}/${city.slug}`;
 
   return {
-    title: directoryCopy?.title || buildCityMetaTitle(route, city),
+    title,
     description,
     alternates: {
       canonical: canonicalPath,
@@ -407,19 +215,12 @@ export default async function ProviderCitySearchPage({
 
   if (!city) notFound();
 
-  const directoryCopy = cityDirectoryCopy[getCityRouteKey(routeKey, city.slug)];
+  const directoryCopy = cityDirectoryCopy[`${routeKey}:${city.slug}`];
   const title = directoryCopy?.title || `${route.title} en ${city.city}`;
-  const place = city.department
-    ? `${city.city}, ${city.department}`
-    : city.city;
   const canonicalRoute = getCanonicalProviderSearchRoute(routeKey, city.slug);
   const nationalRoute = getCanonicalProviderSearchRoute(routeKey);
   const pageUrl = absoluteSiteUrl(`/${canonicalRoute.segment}/${city.slug}`);
   const cityProviders = await getPublicProviderCards({ citySlug: city.slug });
-  const relatedSearchText = getRelatedProviderSearchText(route.key);
-  const faqs = directoryCopy
-    ? []
-    : buildCityFaqs(route, city, place, cityProviders.length, relatedSearchText);
   const relatedRoutes = targetSeoCities
     .filter((item) => directoryCopy
       ? directoryCopy.nearbyCitySlugs.includes(item.slug)
@@ -439,21 +240,11 @@ export default async function ProviderCitySearchPage({
       label: `${cityRoute.title} en ${item.city}`,
     };
   });
-  const cityDescription = directoryCopy?.description || (
-    isRionegroPrepagos(route, city)
-      ? buildCityMetaDescription(route, city, place)
-      : isLocalCtrFocusRoute(route.key, city.slug)
-        ? `Perfiles aprobados en ${place}, para busquedas como ${formatList(
-            getLocalCtrFocusTerms(route.key, city.slug).slice(0, 4)
-          )}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
-        : `Perfiles aprobados en ${place}, con fotos publicas, zonas disponibles y contacto directo por WhatsApp en BelaClub.`
-  );
-  const cityContentParagraphs = directoryCopy?.paragraphs || buildCityContentParagraphs({
-    route,
-    city,
-    profileCount: cityProviders.length,
-    relatedSearchText,
-  });
+  const cityDescription = directoryCopy?.description || directoryDescription(routeKey, city);
+  const cityContentParagraphs = [
+    ...citySummary(routeKey, city, cityProviders),
+    ...(directoryCopy?.paragraphs ?? []),
+  ];
 
   return (
     <>
@@ -463,9 +254,7 @@ export default async function ProviderCitySearchPage({
             "@context": "https://schema.org",
             "@type": "CollectionPage",
             name: title,
-            description: directoryCopy?.description || `${route.title} con perfiles aprobados en ${city.city}${
-              city.department ? `, ${city.department}` : ""
-            }, fotos públicas, zonas disponibles y contacto por WhatsApp dentro de BelaClub. Búsquedas relacionadas: ${relatedSearchText}.`,
+            description: cityDescription,
             url: pageUrl,
             isPartOf: {
               "@type": "WebSite",
@@ -536,18 +325,6 @@ export default async function ProviderCitySearchPage({
                 };
               }),
           },
-          ...(faqs.length > 0 ? [{
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faqs.map((faq) => ({
-              "@type": "Question",
-              name: faq.question,
-              acceptedAnswer: {
-                "@type": "Answer",
-                text: faq.answer,
-              },
-            })),
-          }] : []),
         ]}
       />
       <PrestadoresPage
@@ -560,14 +337,17 @@ export default async function ProviderCitySearchPage({
         seoCityLinks={sameCityLinks}
         initialProviders={cityProviders}
         seoContent={{
-          heading: directoryCopy?.heading || `${route.title} en ${city.city}: perfiles, zonas y contexto local`,
+          heading: directoryCopy?.heading || (routeKey === "prepagos"
+            ? `Tarifas y zonas de ${city.city}`
+            : `Perfiles de ${city.city}`),
           paragraphs: cityContentParagraphs,
-          faqs,
-          zones: directoryCopy ? undefined : city.zones,
-          relatedLinks: directoryCopy ? relatedCityLinks : [...sameCityLinks, ...relatedCityLinks],
+          relatedLinks: [
+            { href: `/${nationalRoute.segment}`, label: nationalRoute.baseTitle },
+            ...relatedCityLinks,
+          ],
         }}
         showPageIntro={Boolean(directoryCopy)}
-        showZoneShortcuts={Boolean(directoryCopy)}
+        showZoneShortcuts={Boolean(directoryCopy) || routeKey === "prepagos"}
       />
     </>
   );

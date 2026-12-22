@@ -59,8 +59,9 @@ ocultarlos o eliminarlos. Pulsa **Guardar asesores** para publicar los cambios.
 Los celulares colombianos de 10 digitos reciben automaticamente el indicativo +57.
 Para otros paises, incluye el indicativo internacional.
 
-Los contactos visibles aparecen al desplegar **Soporte** en el pie de pagina y
-en `/soporte`. Tambien se incluyen en el HTML y los datos estructurados de la
+Los contactos visibles aparecen al desplegar **Soporte** al pie del inicio y
+en `/soporte`. En los directorios, **Soporte** enlaza a esa página de ayuda.
+Los contactos también se incluyen en el HTML y los datos estructurados de la
 pagina principal para facilitar su rastreo por buscadores; Google decide cuando
 indexarlos y que pagina mostrar. No es necesario cambiar reglas de Firestore:
 la gestion usa la API protegida del administrador.

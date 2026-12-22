@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import PrestadoresPage from "@/app/prestadores/page";
 import JsonLd from "@/components/JsonLd";
-import { targetSeoCities } from "@/lib/providerCitySeo";
+import { getDirectoryCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
 import {
   getCanonicalProviderSearchRoutes,
@@ -48,15 +48,18 @@ export const metadata: Metadata = {
 export default async function PrepagosPage() {
   const pageUrl = absoluteSiteUrl("/prepagos");
   const initialProviders = await getPublicProviderCards();
-  const cityLinks = targetSeoCities.map((city) => ({
+  const cities = getDirectoryCities(initialProviders);
+  const cityLinks = cities.map((city) => ({
     href: `/prepagos/${city.slug}`,
     label: `Prepagos en ${city.city}`,
   }));
-  const relatedCitySearchLinks = targetSeoCities.flatMap((city) =>
-    getCanonicalProviderSearchRoutes(city.slug).map((route) => ({
-      href: `/${route.segment}/${city.slug}`,
-      label: `${route.title} en ${city.city}`,
-    }))
+  const relatedCitySearchLinks = cities.flatMap((city) =>
+    getCanonicalProviderSearchRoutes(city.slug)
+      .filter((route) => route.key !== "prepagos")
+      .map((route) => ({
+        href: `/${route.segment}/${city.slug}`,
+        label: `${route.title} en ${city.city}`,
+      }))
   );
 
   return (

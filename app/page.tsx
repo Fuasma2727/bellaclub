@@ -4,7 +4,7 @@ import CatadorSignupInvite from "@/app/prestadores/_components/CatadorSignupInvi
 import JsonLd from "@/components/JsonLd";
 import SupportAdvisors from "@/components/SupportAdvisors";
 import { getPublicSupportAdvisors } from "@/lib/supportAdvisors.server";
-import { targetSeoCities } from "@/lib/providerCitySeo";
+import { getDirectoryCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
 import { toProviderListingCard } from "@/lib/providerListing";
 import { providerSearchRoutes } from "@/lib/providerSearchRoutes";
@@ -46,7 +46,7 @@ export default async function Home() {
     getPublicProviderCards(),
     getPublicSupportAdvisors(),
   ]);
-  const cityLinks = targetSeoCities.flatMap((city) =>
+  const cityLinks = getDirectoryCities(initialProviders).flatMap((city) =>
     providerSearchRoutes
       .filter((route) => route.key === "escorts" || route.key === "prepagos")
       .map((route) => ({

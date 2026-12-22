@@ -70,6 +70,9 @@ const citySlugValue = (value: string) => {
 };
 
 const footerSeoLinks: CitySeoLink[] = [
+  { href: "/", label: "Inicio" },
+  { href: "/escorts", label: "Escorts en Colombia" },
+  { href: "/prepagos", label: "Prepagos en Colombia" },
   { href: "/escorts/rionegro", label: "Escorts Rionegro" },
   { href: "/prepagos/rionegro", label: "Prepagos Rionegro" },
   { href: "/putas/rionegro", label: "Putas Rionegro" },
@@ -1192,7 +1195,7 @@ export default function PrestadoresPage({
                 Reembolsos
               </Link>
               {!supportContent && (
-                <Link href="/soporte" className="transition hover:text-white">
+                <Link id="soporte" href="/soporte" prefetch={false} className="transition hover:text-white">
                   Soporte
                 </Link>
               )}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CatadorSignupInvite from "@/app/prestadores/_components/CatadorSignupInvite";
 import PrestadoresPage from "@/app/prestadores/page";
 import JsonLd from "@/components/JsonLd";
-import { targetSeoCities } from "@/lib/providerCitySeo";
+import { getDirectoryCities } from "@/lib/providerCitySeo";
 import { getPublicProviderCards } from "@/lib/publicProviders";
 import { getCanonicalProviderSearchRoutes } from "@/lib/providerSearchRoutes";
 import { absoluteSiteUrl, siteHomeUrl } from "@/lib/siteUrl";
@@ -46,15 +46,18 @@ export const metadata: Metadata = {
 export default async function EscortsPage() {
   const pageUrl = absoluteSiteUrl("/escorts");
   const initialProviders = await getPublicProviderCards();
-  const cityLinks = targetSeoCities.map((city) => ({
+  const cities = getDirectoryCities(initialProviders);
+  const cityLinks = cities.map((city) => ({
     href: `/escorts/${city.slug}`,
     label: `Escorts en ${city.city}`,
   }));
-  const relatedCitySearchLinks = targetSeoCities.flatMap((city) =>
-    getCanonicalProviderSearchRoutes(city.slug).map((route) => ({
-      href: `/${route.segment}/${city.slug}`,
-      label: `${route.title} en ${city.city}`,
-    }))
+  const relatedCitySearchLinks = cities.flatMap((city) =>
+    getCanonicalProviderSearchRoutes(city.slug)
+      .filter((route) => route.key !== "escorts")
+      .map((route) => ({
+        href: `/${route.segment}/${city.slug}`,
+        label: `${route.title} en ${city.city}`,
+      }))
   );
 
   return (
@@ -79,13 +82,7 @@ export default async function EscortsPage() {
         pageTitle={pageTitle}
         pageDescription={pageDescription}
         initialProviders={initialProviders}
-        seoCityLinks={[
-          ...cityLinks,
-          ...targetSeoCities.map((city) => ({
-            href: `/prepagos/${city.slug}`,
-            label: `Prepagos en ${city.city}`,
-          })),
-        ]}
+        seoCityLinks={cityLinks}
         seoContent={{
           heading: "Qué puedes revisar en un perfil",
           paragraphs: [
