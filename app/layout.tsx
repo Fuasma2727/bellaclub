@@ -33,7 +33,9 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    apple: "/logo.jpg",
+    // Next also serves the original multi-size app/favicon.ico.
+    icon: { url: "/favicon.png", sizes: "96x96", type: "image/png" },
+    apple: { url: "/favicon.png", sizes: "96x96", type: "image/png" },
   },
   openGraph: {
     title: "BelaClub",

@@ -41,6 +41,25 @@ Para validar la gestion de asesores, permisos y contactos publicos:
 npm.cmd run test:support
 ```
 
+### Seguimiento de indexación
+
+`npm run test:seo` prueba el monitor sin consultar el sitio. `npm run seo:check`
+comprueba las URL públicas del sitemap de belaclub.co en serie, sin seguir
+redirecciones. Revisa robots.txt, respuestas HTTP, etiquetas de indexación,
+canónicas, enlaces internos, tamaño del HTML e iconos de la portada. Si cambia
+el formato de las rutas o las reglas de rastreo, revisa la validación del script.
+
+El proceso diario en el servidor se ejecuta desde la raíz de la aplicación.
+Guarda el detalle privado en `.runtime-cache/seo/latest.json` y hasta 35 cortes
+diarios. `changes` compara dos revisiones completas de días diferentes. Una
+ejecución incompleta termina con código 1. Las incidencias se consultan en
+`issues`. Los archivos contienen rutas individuales y deben quedar fuera de
+`public` y de Git. El monitor no cambia páginas ni solicita indexación.
+
+Un HTTP 200 con canónica propia indica que la página se puede evaluar. Para
+comprobar su presencia en el índice y la canónica elegida por Google, consulta
+[Inspección de URLs](https://support.google.com/webmasters/answer/9012289?hl=es).
+
 Para medir tres respuestas HTTP de una pagina (servidor local o produccion):
 
 ```bash

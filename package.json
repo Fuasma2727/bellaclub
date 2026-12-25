@@ -12,6 +12,8 @@
     "test:previews": "node --test scripts/media-preview.test.mjs",
     "test:performance": "node --test scripts/performance.test.mjs",
     "test:support": "node --test scripts/support-advisors.test.mjs",
+    "test:seo": "node --test scripts/seo-monitor.test.mjs",
+    "seo:check": "node scripts/seo-monitor.mjs",
     "perf:measure": "node scripts/measure-page.mjs",
     "preflight": "node scripts/preflight.mjs",
     "security:check": "node scripts/security-check.mjs",

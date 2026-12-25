@@ -128,6 +128,11 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Only the two public favicon files may be embedded by other origins.
+      ...["/favicon.ico", "/favicon.png"].map((source) => ({
+        source,
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
+      })),
       ...explicitPublicRouteSources.map((source) => ({
         source,
         headers: [explicitContentHeader],
