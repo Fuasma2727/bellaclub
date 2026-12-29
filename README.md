@@ -60,6 +60,36 @@ Un HTTP 200 con canónica propia indica que la página se puede evaluar. Para
 comprobar su presencia en el índice y la canónica elegida por Google, consulta
 [Inspección de URLs](https://support.google.com/webmasters/answer/9012289?hl=es).
 
+### Google Search Console
+
+El proceso de servidor usa Node 22 y la cuenta de servicio del proyecto. Para
+utilizar una cuenta independiente, configura juntos `GSC_CLIENT_EMAIL` y
+`GSC_PRIVATE_KEY` en el entorno privado. Habilita Search Console API y concede
+acceso de lectura a la propiedad de dominio de BelaClub o al prefijo HTTPS.
+La consulta solo solicita el alcance `webmasters.readonly`.
+
+- `npm run test:google` verifica la integración con datos simulados.
+- `npm run seo:google -- --access` comprueba el acceso a la propiedad.
+- `npm run seo:google -- --check` prueba rendimiento e inspección de la portada
+  sin guardar resultados ni escribir en Drive.
+- `npm run seo:google` consulta el sitemap público y guarda hasta 35 controles en
+  `.runtime-cache/search-console/`. Cada URL única consume una inspección.
+  `status.json` registra el intento, `partial.json` una lectura incompleta y
+  `latest.json` el último informe completo. No publiques esos archivos.
+
+Al definir `GSC_SPREADSHEET_ID` en el servidor, habilita también Sheets API y
+comparte únicamente la hoja de seguimiento como editora con la cuenta de
+servicio. La escritura usa una autorización separada. Solo se envían cifras
+agregadas y rutas de directorios. Mantén los encabezados de Resumen, Historial
+y Directorios. Se comparan siete días finales de Google con los siete previos.
+Una métrica ausente queda vacía.
+
+El programador invoca `scripts/search-console.mjs --scheduled` en el minuto
+45 con bloqueo de ejecuciones simultáneas. El primer control es a las 06:45
+de Bogotá. Si falta autorización, vuelve a comprobarla cada hora durante el día.
+Si solo falla Sheets, reintenta publicar el informe guardado. Un control
+completo no repite las inspecciones hasta el día siguiente.
+
 Para medir tres respuestas HTTP de una pagina (servidor local o produccion):
 
 ```bash
